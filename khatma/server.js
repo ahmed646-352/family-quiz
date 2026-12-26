@@ -18,7 +18,7 @@ function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
 
 /** إشعارات بريدية لصاحب المشروع. اجعلها false لإيقافها. */
 var NOTIFY = true, MAX_MAILS = 15; // الحد كل ٦ ساعات
-var SITE = 'https://ahmed646-352.github.io/family-quiz/khatma/';
+var SITE = 'https://khatmatna.github.io/';
 var outbox_ = [];
 function mail_(subject, body) { outbox_.push([subject, body]); }
 /** تعذّر البريد لا يعطل طلب القارئ. */

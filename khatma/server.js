@@ -71,9 +71,9 @@ function text_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u00
 function digits_(v) {
   return String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 0x6f0; }).trim();
 }
-/** «أحمد» و«احمد» اسم واحد عند الدخول. */
+/** «أحمد» و«احمد»، و«عبد الله» و«عبدالله»، اسم واحد؛ فلا يتكرر اسم بين القرّاء. */
 function nameKey_(n) {
-  return n.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  return n.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s/g, '').toLowerCase();
 }
 function pin_(v) { var p = digits_(v); if (!/^\d{4,6}$/.test(p)) fail_('الرقم السري من ٤ إلى ٦ أرقام'); return p; }
 function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; }
@@ -275,7 +275,7 @@ function enter_(db, q, now) {
     setPin_(u, p);
     db.rows['u:' + u.id] = u;
   } else {
-    if (q.create) fail_('هذا الاسم مسجّل من قبل، أضف اسم الأب للتمييز');
+    if (q.create) fail_('هذا الاسم مسجّل لقارئ آخر. أضف اسم الجد أو القبيلة للتمييز. وإن كان حسابك فارجع واختر «عندي حساب»');
     if (u.l > now) fail_('محاولات كثيرة، انتظر ' + Math.ceil((u.l - now) / 60000) + ' دقيقة');
     if (hash_(u.s + ':' + p) !== u.h) {
       u.f++;

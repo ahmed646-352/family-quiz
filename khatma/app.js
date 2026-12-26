@@ -161,24 +161,23 @@ function onForm(fn) {
 let after = null;
 function enterBox(then) {
   after = then || null;
-  box(`<h2>دخول القارئ</h2><p class="soft">اكتب اسمك ورقمًا سريًا تختاره. إن كنت جديدًا نسجّلك مباشرة، ويمكنك إخفاء اسمك في الخطوة التالية.</p>
-    <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" required></label>
+  box(`<h2>أهلًا بك</h2><p class="soft">هل سبق أن سجّلت هنا؟</p><button type="button" class="main" data-enter="new">قارئ جديد</button><button type="button" data-enter="old">عندي حساب</button>`);
+}
+/** التسجيل منفصل عن الدخول، حتى لا يدخل من تشابه اسمه ورقمه على حساب غيره. */
+function enterForm(create, name = '') {
+  box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
+    <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
-    <p class="err" role="alert"></p><button class="main">دخول</button></form>`);
-  const go = async (v, create) => {
-    const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: v.hide, create });
+    ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label>' : ''}
+    <p class="err" role="alert"></p><button class="main">${create ? 'سجّلني' : 'دخول'}</button></form><button type="button" data-do="enter">رجوع</button>`);
+  onForm(async v => {
+    const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });
     if (r.error) return r.error;
-    if (r.fresh) {
-      box(`<h2>قارئ جديد؟</h2><p>لا يوجد قارئ باسم «${esc(v.name)}». هل نسجّلك بهذا الاسم؟ احفظ رقمك السري، فهو طريقك للدخول من أي جهاز.</p>
-        <form><label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label><p class="err" role="alert"></p><button class="main">نعم، سجّلني</button></form><button type="button" data-do="enter">لا، أعدّل الاسم</button>`);
-      onForm(w => go({ ...v, hide: !!w.hide }, true));
-      return;
-    }
+    if (r.fresh) return 'لا يوجد حساب بهذا الاسم. تأكد من كتابته، أو ارجع واختر «قارئ جديد»';
     me = { ...r.me, token: r.token }; keep('me', me); draw(); shutBox();
     toast(me.admin && create ? `أهلًا ${me.name}، أنت المشرف` : `أهلًا ${me.name}`);
     if (after) { const f = after; after = null; f(); }
-  };
-  onForm(v => go(v, false));
+  });
 }
 
 function juzBox(n) {
@@ -463,6 +462,7 @@ document.addEventListener('click', async e => {
   else if (d.user) userBox(users.find(u => u.id === d.user));
   else if (d.adm) { await act({ do: 'admin', user: d.adm }) && usersBox(); }
   else if (d.block) { await act({ do: 'block', user: d.block }) && usersBox(); }
+  else if (d.enter) enterForm(d.enter === 'new');
   else if (d.do === 'close') shutBox();
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');

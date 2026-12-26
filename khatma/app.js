@@ -99,7 +99,13 @@ function shareText() {
   const a = state.active, url = link(a);
   if (!a) return `ختمة وصدقة\n${url}`;
   const free = a.j.map((x, i) => x.s === 0 ? ar(i + 1) : 0).filter(Boolean), d = a.j.filter(x => x.s === 2).length;
-  return `ختمة قرآن ${forWho(a)}\nأتممنا ${ar(d)} من ${ofAll()}.\n` + (a.due ? dueLine(a) + '.\n' : '') + (free.length ? `المتاح: ${half() ? 'الأحزاب' : 'الأجزاء'} ${free.join('، ')}\n` : 'كل الأجزاء محجوزة، بارك الله فيكم.\n') + `احجز نصيبك واقرأ:\n${url}`;
+  const n = free.length, left = half() ? count(n, 'حزب واحد', 'حزبان', 'أحزاب', 'حزبًا') : count(n, 'جزء واحد', 'جزآن', 'أجزاء', 'جزءًا');
+  const pray = { f: 'اللهم اغفر لها وارحمها، واجعل القرآن نورًا لها في قبرها', m: 'اللهم اغفر له وارحمه، واجعل القرآن نورًا له في قبره', n: 'اللهم تقبّل منا، واجعل القرآن نورًا ورحمة' }[a.g];
+  return ['السلام عليكم ورحمة الله وبركاته', '',
+    a.g === 'k' ? `نختم القرآن الكريم معًا: *${a.n}*` : `نختم القرآن الكريم صدقةً عن *${title(a)}*`, pray && pray + ' 🤲', '',
+    d && `أتممنا ${ar(d)} من ${ofAll()} بحمد الله.`, a.due && dueLine(a) + '.',
+    !n ? `كل ${half() ? 'الأحزاب' : 'الأجزاء'} محجوزة الآن، بارك الله فيكم.` : n === a.j.length ? `شاركنا ولو ${half() ? 'بحزب واحد' : 'بجزء واحد'}.` : `المتاح الآن ${left}` + (n <= 10 ? `: ${free.join('، ')}.` : '.'), '',
+    n && `افتح الرابط، واختر ${half() ? 'حزبًا' : 'جزءًا'}، واكتب اسمك ورقمًا سريًا من ٤ أرقام تختاره. تقرأ من الموقع نفسه، ويحفظ لك أين توقفت:`, url].filter(x => x === '' || x).join('\n');
 }
 const wa = (t, label) => `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${label}</a>`;
 

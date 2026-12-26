@@ -132,7 +132,7 @@ function draw() {
   $('tabs').hidden = state.actives.length < 2;
   $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
   drawCard(); drawLate();
-  $('who').textContent = me ? me.name : 'دخول';
+  $('whoN').textContent = me ? me.name : 'دخول'; $('who').setAttribute('aria-label', me ? `حسابي، ${me.name}` : 'دخول');
   const todo = admin ? state.asks + state.forgot : 0;
   $('todo').hidden = !todo;
   $('todoR').hidden = !state.forgot; $('todoR').textContent = `نسوا الرقم السري (${ar(state.forgot || 0)})`;
@@ -668,15 +668,12 @@ const qSpot = () => Q && (Q.k > 1001 || Q.m) ? `وقفت عند ${qWhere(Q)}` : 
 const qButtons = () => `<div class="row"><button type="button" data-do="toc">الفهرس</button><button type="button" data-do="shareQ">انشر الرابط</button>`;
 const qStart = () => Q && (Q.k > 1001 || Q.m) ? 'أكمل القراءة' : 'ابدأ القراءة';
 const qDone = () => Q && Q.n ? `<p>ختمت القرآن ${times(Q.n)}</p>` : '';
-/** الختمة الجارية تأخذ القوس، والمصحف والتسبيح زران تحتها. وبلا ختمة يرجع القوس للمصحف. */
+/** الختمة الجارية تأخذ القوس. وبلا ختمة يأخذه المصحف. */
 function drawCard() {
-  const el = $('quran'), small = !!(state && state.active);
-  el.className = small ? 'slim' : 'arch';
-  small ? $('hero').after(el) : $('tabs').before(el);
-  el.innerHTML = small
-    ? `<button data-do="qMenu"><b>المصحف</b><small>${Q && (Q.k > 1001 || Q.m) ? 'أكمل قراءتك' : 'اقرأ القرآن كاملًا'}</small></button><button data-do="zikr"><b>التسبيح</b><small>سبّح ونعدّ لك</small></button>`
-    : `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${qStart()}</button><p>${qSpot()}</p>${qDone()}
-    ${qButtons()}<button data-do="zikr">التسبيح</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
+  const el = $('quran');
+  el.hidden = !!(state && state.active);
+  el.innerHTML = el.hidden ? '' : `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${qStart()}</button><p>${qSpot()}</p>${qDone()}
+    ${qButtons()}<button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
 function qMenu() { box(`<h2>القرآن الكريم</h2><p>${qSpot()}</p>${qDone()}<button type="button" class="main" data-do="quran">${qStart()}</button>${qButtons()}<button type="button" data-remind="quran">ذكّرني يوميًا</button></div>`); }
 function moveQ(k, m) { Q = { k, m, t: Date.now(), n: Q ? Q.n : 0 }; keep('quran', Q); clearTimeout(qt); qt = setTimeout(sendQ, 8000); }

@@ -161,8 +161,8 @@ function onForm(fn) {
 let after = null;
 function enterBox(then) {
   after = then || null;
-  box(`<h2>دخول القارئ</h2><p class="soft">اكتب اسمك ورقمًا سريًا تختاره. إن كنت جديدًا نسجّلك مباشرة.</p>
-    <form><label>الاسم<input name="name" id="fname" maxlength="30" autocomplete="off" required></label>
+  box(`<h2>دخول القارئ</h2><p class="soft">اكتب اسمك ورقمًا سريًا تختاره. إن كنت جديدًا نسجّلك مباشرة، ويمكنك إخفاء اسمك في الخطوة التالية.</p>
+    <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
     <p class="err" role="alert"></p><button class="main">دخول</button></form>`);
   const go = async (v, create) => {

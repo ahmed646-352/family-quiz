@@ -264,6 +264,8 @@ function handle_(db, q, now) {
 function enter_(db, q, now) {
   var name = text_(q.name, 30), p = pin_(q.pin), key = nameKey_(name);
   if (name.length < 2) fail_('اكتب اسمك');
+  // لقب مشترك: لو سُجّل اسمًا لدخل شخصان بالرقم نفسه على حساب واحد
+  if (/^فاعل[هي]?\s*(ال)?خير/.test(key)) fail_('اكتب اسمك الحقيقي، ثم اختر «أخفِ اسمي» فتظهر للجميع باسم «فاعل خير»');
   var users = db.list('u:'), u = users.filter(function (x) { return nameKey_(x.n) === key; })[0];
   if (!u) {
     if (!q.create) return { fresh: true };

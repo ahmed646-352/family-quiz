@@ -131,7 +131,7 @@ function draw() {
   const a = state.active, admin = me && me.admin;
   $('tabs').hidden = state.actives.length < 2;
   $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
-  drawCard(); drawLate(); drawZikr();
+  drawCard(); drawLate();
   $('who').textContent = me ? me.name : 'دخول';
   const todo = admin ? state.asks + state.forgot : 0;
   $('todo').hidden = !todo;
@@ -342,9 +342,6 @@ const sharedZ = () => state && state.z !== undefined; // الخادم القدي
 function myZ() { const z = load('zikr', { d: '', n: 0, all: 0 }), d = iso(Date.now()); return z.d === d ? z : { d, n: 0, all: z.all }; }
 const zikrLine = () => { const z = myZ(); return `سبّحت اليوم ${num(z.n)}${z.all > z.n ? `، ومنذ بدأت ${num(z.all)}` : ''}`; };
 const zikrAll = () => !sharedZ() ? '' : `مجموعنا كلنا ${num(state.z + waiting(ALL, 'z'))}${me ? '' : '. ادخل باسمك ليُضاف تسبيحك إليه'}`;
-function drawZikr() {
-  $('zikr').innerHTML = `<h2>التسبيح</h2><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">${myRound().length > 1 ? 'بالترتيب: ' : ''}${roundText(myRound())}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="round">رتّب الأذكار</button><button data-do="shareZ">انشر الرابط</button></div>`;
-}
 /** ترتيب الأذكار وأعدادها كما اختارها القارئ لنفسه على هذا الجهاز. */
 const myRound = () => { const l = load('round', null); return Array.isArray(l) && l.length ? l : ROUND; };
 const roundRow = (t, n) => `<li class="rr"><button type="button" data-mv="-1" aria-label="قدّم ${esc(t)}">▲</button><button type="button" data-mv="1" aria-label="أخّر ${esc(t)}">▼</button><span>${esc(t)}</span><input inputmode="numeric" maxlength="4" aria-label="عدد ${esc(t)}" value="${n ? ar(n) : ''}"></li>`;
@@ -356,7 +353,7 @@ function roundBox() {
   box(`<h2>رتّب الأذكار</h2><p class="soft">السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده. يتغيّر الترتيب عندك وحدك.</p><form>${rowsEditor(myRound(), PHRASES.slice(0, 7))}<p class="err" role="alert"></p><button class="main">احفظ الترتيب</button></form><button type="button" data-do="roundReset">أعد الترتيب الأصلي</button>`);
   onForm(async () => { const l = readRows(); if (!l.length) return 'اكتب عددًا لذكر واحد على الأقل'; saveRound(l); });
 }
-function saveRound(l) { keep('round', l); keep('beadAll', 0); drawZikr(); shutBox(); toast('حُفظ ترتيب الأذكار'); }
+function saveRound(l) { keep('round', l); keep('beadAll', 0); zikrBox(); }
 function moveRow(b) {
   const li = b.closest('li'), up = b.dataset.mv < 0, to = up ? li.previousElementSibling : li.nextElementSibling;
   if (!to) return;
@@ -370,7 +367,7 @@ function addRow() {
   er.textContent = ''; $('newz').value = '';
   $('rl').insertAdjacentHTML('beforeend', roundRow(t, 10)); $('rl').lastElementChild.scrollIntoView({ block: 'nearest' });
 }
-function zikrBox() { bead = { id: ALL, n: load('beadAll', 0) }; beadBox('التسبيح'); }
+function zikrBox() { bead = { id: ALL, n: load('beadAll', 0) }; beadBox('التسبيح', `<div class="row zr"><button type="button" data-do="round">رتّب الأذكار</button><button type="button" data-do="shareZ">انشر الرابط</button></div>`); }
 function tapBead() {
   const sq = beadSq(); if (!sq) return;
   const i = where(sq, bead.n++).i;
@@ -415,8 +412,8 @@ function tasbihBox() {
   bead = old && old.id === a.id ? old : { id: a.id, n: 0 };
   beadBox(esc(forWho(a)));
 }
-function beadBox(t) {
-  box(`<h2>${t}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p class="soft" style="text-align:center">اضغط الدائرة مع كل تسبيحة</p><p id="beadAll" class="soft" style="text-align:center"></p>`);
+function beadBox(t, more = '') {
+  box(`<h2>${t}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p class="soft" style="text-align:center">اضغط الدائرة مع كل تسبيحة</p><p id="beadAll" class="soft" style="text-align:center"></p>${more}`);
   paintTap();
 }
 async function openSurah(k) {
@@ -666,8 +663,8 @@ const ARCH = `<svg viewBox="0 0 400 176" aria-hidden="true"><g stroke="#e2bd68" 
   <g fill="#0c5242" stroke="#b38a35" stroke-width="1.5"><path d="M200 15V62M188 84L200 62L212 84" fill="none"/><path d="M184 84H216L210 98C228 106 230 130 212 142H188C170 130 172 106 190 98Z"/><path d="M190 142H210L216 151H184Z"/><path d="M200 105C207 114 209 119 206 125C203 130 197 130 194 125C191 119 193 114 200 105Z" fill="#ffd978" stroke="none"/></g></svg>`;
 function drawCard() {
   const on = Q && (Q.k > 1001 || Q.m), n = Q ? Q.n : 0;
-  $('quran').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}
-    <div class="row"><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
+  $('quran').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}
+    <div class="row"><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button><button data-do="zikr">التسبيح</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
 function moveQ(k, m) { Q = { k, m, t: Date.now(), n: Q ? Q.n : 0 }; keep('quran', Q); clearTimeout(qt); qt = setTimeout(sendQ, 8000); }
 async function sendQ() {

@@ -45,8 +45,9 @@ const dua = c => c.g === 'f'
   : 'اللهم تقبّل منا هذه الختمة، واجعل ثوابها صدقةً عمّن نويناها له، واغفر لنا وله وارحمنا أجمعين.';
 
 /* ---------- الختمة المعروضة من بين الجارية ---------- */
+const asksZikr = new URLSearchParams(location.search).get('k') === 'tasbih'; // رابط المسبحة العامة
 const asksQuran = new URLSearchParams(location.search).get('k') === 'quran'; // رابط المصحف يفتحه مباشرة
-let pick = !asksQuran && new URLSearchParams(location.search).get('k') || load('pick', '');
+let pick = !asksQuran && !asksZikr && new URLSearchParams(location.search).get('k') || load('pick', '');
 function choose(old) {
   const a = state.actives.find(c => c.id === pick);
   // أُغلقت ختمة والقارئ داخلها: لا نبدّلها تحت يده، والخادم يرفض الحفظ فيها
@@ -130,7 +131,7 @@ function draw() {
   const a = state.active, admin = me && me.admin;
   $('tabs').hidden = state.actives.length < 2;
   $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
-  drawCard(); drawLate();
+  drawCard(); drawLate(); drawZikr();
   $('who').textContent = me ? me.name : 'دخول';
   const todo = admin ? state.asks + state.forgot : 0;
   $('todo').hidden = !todo;
@@ -336,12 +337,29 @@ function tap(id, k) {
   taps[key] = (taps[key] || 0) + 1; keep('taps', taps);
   clearTimeout(tapT); tapT = setTimeout(sendTaps, 5000);
 }
+/* المسبحة العامة: لا ترتبط بختمة، وتعمل بلا تسجيل. عدد القارئ على جهازه، ومجموع الجميع في الخادم. */
+const ALL = 'all';
+const sharedZ = () => state && state.z !== undefined; // الخادم القديم لا يعرف العدّاد العام، فتبقى الضغطات محفوظة حتى يُحدَّث
+function myZ() { const z = load('zikr', { d: '', n: 0, all: 0 }), d = iso(Date.now()); return z.d === d ? z : { d, n: 0, all: z.all }; }
+const zikrLine = () => { const z = myZ(); return `سبّحت اليوم ${num(z.n)}${z.all > z.n ? `، ومنذ بدأت ${num(z.all)}` : ''}`; };
+const zikrAll = () => !sharedZ() ? '' : `مجموعنا كلنا ${num(state.z + waiting(ALL, 'z'))}${me ? '' : '. ادخل باسمك ليُضاف تسبيحك إليه'}`;
+function drawZikr() {
+  $('zikr').innerHTML = `<h2>التسبيح</h2><p>سبّح متى شئت، بلا ختمة ولا حجز.</p><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">بالترتيب: ${roundText(ROUND)}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="shareZ">انشر الرابط</button></div>`;
+}
+function zikrBox() { bead = { id: ALL, n: load('beadAll', 0) }; beadBox('التسبيح'); }
+function tapBead() {
+  const sq = beadSq(); if (!sq) return;
+  const i = where(sq, bead.n++).i;
+  if (bead.id === ALL) { const z = myZ(); z.n++; z.all++; keep('zikr', z); keep('beadAll', bead.n); } else keep('bead', bead);
+  tap(bead.id, 'z'); paintTap(); navigator.vibrate?.(where(sq, bead.n).i !== i ? 120 : 15);
+}
 async function sendTaps() {
   clearTimeout(tapT);
   if (sending || !me) return;
   sending = true;
   for (const key of Object.keys(taps)) {
     const n = Math.min(1000, taps[key]), [id, k] = key.split('/');
+    if (id === ALL && !sharedZ()) continue;
     const r = await call({ do: 'tally', id, k, n });
     if (r.error && r.code !== 'bad') break; // تبقى محفوظة وتُرسل لاحقًا
     if (r.code === 'bad') delete taps[key]; else if (!(taps[key] -= n)) delete taps[key];
@@ -358,19 +376,23 @@ function where(sq, n) {
   return { i, n };
 }
 let bead = null; // المسبحة المفتوحة
+const beadSq = () => !bead ? null : bead.id === ALL ? ROUND : state.active && state.active.id === bead.id ? state.active.sq : null;
 function paintTap() {
-  const el = $('beadN');
-  if (!el || !bead || !state.active || state.active.id !== bead.id) return;
-  const sq = state.active.sq, w = where(sq, bead.n), next = sq[(w.i + 1) % sq.length];
+  const el = $('beadN'), sq = beadSq();
+  if (!el || !sq) return;
+  const w = where(sq, bead.n), next = sq[(w.i + 1) % sq.length];
   el.textContent = ar(w.n); $('beadT').textContent = sq[w.i][0];
   $('beadOf').textContent = `من ${ar(sq[w.i][1])}`; $('beadNext').textContent = sq.length > 1 ? `بعده: ${next[0]}` : '';
-  $('beadAll').textContent = `مجموعنا كلنا ${num(shown(state.active).z)} من ${num(state.active.goal)}`;
+  $('beadAll').textContent = bead.id === ALL ? [zikrLine(), zikrAll()].filter(Boolean).join('. ') : `مجموعنا كلنا ${num(shown(state.active).z)} من ${num(state.active.goal)}`;
 }
 function tasbihBox() {
   if (!me) return enterBox(tasbihBox);
   const a = state.active; const old = load('bead', null);
   bead = old && old.id === a.id ? old : { id: a.id, n: 0 };
-  box(`<h2>${esc(forWho(a))}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p class="soft" style="text-align:center">اضغط الدائرة مع كل تسبيحة</p><p id="beadAll" class="soft" style="text-align:center"></p>`);
+  beadBox(esc(forWho(a)));
+}
+function beadBox(t) {
+  box(`<h2>${t}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p class="soft" style="text-align:center">اضغط الدائرة مع كل تسبيحة</p><p id="beadAll" class="soft" style="text-align:center"></p>`);
   paintTap();
 }
 async function openSurah(k) {
@@ -710,11 +732,12 @@ async function tocBox() {
   });
 }
 function goQ(k, m) { shutBox(); if (R && R.q) jumpQ(k, m); else openQuran(k, m); }
-async function shareQ() {
-  const t = 'اقرأ القرآن الكريم كاملًا، ويحفظ لك الموقع أين توقفت:', url = link({ id: 'quran' });
+const shareQ = () => shareLink('المصحف', 'اقرأ القرآن الكريم كاملًا، ويحفظ لك الموقع أين توقفت:', 'quran');
+async function shareLink(name, t, id) {
+  const url = link({ id });
   if (navigator.share) try { return await navigator.share({ text: t, url }); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${t}\n${url}`); toast('نُسخ الرابط، الصقه حيث تحب'); }
-  catch { box(`<h2>رابط المصحف</h2><p dir="ltr" style="overflow-wrap:anywhere">${esc(url)}</p>${wa(`${t}\n${url}`, 'أرسل للواتساب')}`); }
+  catch { box(`<h2>رابط ${name}</h2><p dir="ltr" style="overflow-wrap:anywhere">${esc(url)}</p>${wa(`${t}\n${url}`, 'أرسل للواتساب')}`); }
 }
 
 /* ---------- تذكير يومي في تقويم الجوال ---------- */
@@ -804,8 +827,10 @@ document.addEventListener('click', async e => {
   else if (d.name) nameBox('edit', [...state.actives, ...state.queue].find(c => c.id === d.name));
   else if (d.ask) nameBox('accept', asks.find(x => x.id === d.ask));
   else if (d.surah) openSurah(d.surah);
-  else if (d.bead) { const sq = state.active ? state.active.sq : [['', 1]], i = where(sq, bead.n++).i; keep('bead', bead); tap(bead.id, 'z'); paintTap(); navigator.vibrate?.(where(sq, bead.n).i !== i ? 120 : 15); }
+  else if (d.bead) tapBead();
   else if (d.do === 'tasbih') tasbihBox();
+  else if (d.do === 'zikr') zikrBox();
+  else if (d.do === 'shareZ') shareLink('المسبحة', 'سبّح معنا، والموقع يعدّ لك:', 'tasbih');
   else if (d.do === 'asks') asksBox();
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));
   else if (d.do === 'hide') { await act({ do: 'hide', hide: !me.hide }, me.hide ? 'سيظهر اسمك للقرّاء' : 'ستظهر باسم «فاعل خير»') && shutBox(); }
@@ -843,7 +868,7 @@ document.addEventListener('click', async e => {
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');
   else if (d.do === 'users') usersBox();
-  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); draw(); shutBox(); }
+  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); keep('zikr', null); keep('beadAll', null); draw(); shutBox(); }
   else if (d.do === 'copy') { try { await navigator.clipboard.writeText(shareText()); toast('نُسخت الدعوة'); } catch { toast('تعذّر النسخ، استخدم زر الواتساب'); } }
   else if (d.do === 'any') {
     const J = state.active.j, i = J.findIndex((x, i) => x.s === 0 && x.p > first(i)), k = i >= 0 ? i : J.findIndex(x => x.s === 0);
@@ -861,6 +886,7 @@ async function refresh() { checkAsked(); const r = await call({ do: me && me.adm
   notice(); drawCard();
   if (asksQuran) openQuran(); else loadIndex();
   await refresh();
+  if (asksZikr && state) zikrBox();
   if (me) { await call({ do: 'me' }); flush(); sendTaps(); sendQ(); }
   setTimeout(warmUp, 800);
   setInterval(() => { if (!document.hidden && !typing()) refresh(); }, 60000);

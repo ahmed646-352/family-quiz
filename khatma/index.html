@@ -68,7 +68,7 @@ dialog{width:min(480px,calc(100% - 24px));max-height:88dvh;overflow:auto;border:
 dialog::backdrop{background:#041410b8}
 #box{display:grid;gap:14px}#box .main{width:100%}#box a.main{text-align:center}
 .chk{display:flex;gap:10px;align-items:center;font-weight:400}.chk input{width:24px;min-height:24px;flex:none}
-#extra>div{display:grid;gap:12px;align-content:start}#extra .main{justify-self:start}.track.in{background:var(--panel);border:1px solid var(--line)}
+#extra>div{display:grid;gap:12px;align-content:start}#extra .main{justify-self:start}#zikr{display:grid;gap:10px;align-content:start}.track.in{background:var(--panel);border:1px solid var(--line)}
 .dhikr{font-size:24px;font-weight:700;line-height:1.5}#box .dhikr{text-align:center}
 #box .req{background:var(--panel);border-radius:10px;padding:14px;display:grid;gap:10px}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}legend{font-weight:700;padding:0 6px}
@@ -143,6 +143,7 @@ footer#end{border-top:3px double var(--trim)}
 </div></div>
 <main class="wrap">
   <section id="mine" hidden></section>
+  <section id="zikr" aria-label="التسبيح"></section>
   <section id="now" hidden></section>
   <section id="extra" class="two" hidden></section>
   <div class="two"><section id="queue"></section><section id="past"></section></div>

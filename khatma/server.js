@@ -225,6 +225,7 @@ function publicState_(db) {
   };
   return {
     actives: actives_(db).map(full),
+    z: tally_(db, 'all').z,
     forgot: db.list('u:').filter(function (u) { return u.q; }).length,
     asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
@@ -278,7 +279,8 @@ function handle_(db, q, now) {
   if (q.do === 'mypin') { setPin_(u, newPin_(q.pin)); u.t = [th]; return {}; }
   if (q.do === 'hide') { u.v = q.hide ? 1 : 0; return { me: me() }; }
   if (q.do === 'tally') {
-    var tc = db.rows['c:' + q.id], n = Math.round(Number(q.n)), key = String(q.k);
+    // «all»: المسبحة العامة، لا ترتبط بختمة
+    var tc = q.id === 'all' ? q.k === 'z' : db.rows['c:' + q.id], n = Math.round(Number(q.n)), key = String(q.k);
     if (!tc || !(n > 0) || (key !== 'z' && SURAHS_QUICK.indexOf(key) < 0)) fail_('طلب غير صالح', 'bad');
     n = Math.min(n, 1000);
     var tl = db.rows['t:' + q.id] = tally_(db, q.id);

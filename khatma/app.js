@@ -140,10 +140,12 @@ function draw() {
   if (a) {
     const my = me ? a.j.findIndex(x => x.s === 1 && x.u === me.uid) : -1;
     const d = a.j.filter(x => x.s === 2).length, all = a.j.reduce((s, x, i) => s + (x.s === 2 ? pages(i) : 0), 0), tot = a.j.reduce((s, x, i) => s + pages(i), 0);
-    $('sum').innerHTML = `<p>${a.g === 'k' ? 'نختم القرآن معًا' : a.yr ? 'في ذكرى الوفاة، نختم القرآن صدقةً عن' : 'نختم القرآن صدقةً عن'}</p><h1>${esc(title(a))}</h1>
-      <div class="track"><i style="width:${all / tot * 100}%"></i></div>
+    $('sum').className = 'arch';
+    $('sum').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><p>${a.g === 'k' ? 'نختم القرآن معًا' : a.yr ? 'في ذكرى الوفاة، نختم القرآن صدقةً عن' : 'نختم القرآن صدقةً عن'}</p><h1>${esc(title(a))}</h1>
+      <div class="track in2"><i style="width:${all / tot * 100}%"></i></div>
       <p>اكتمل ${ar(d)} من ${ofAll()}</p>${a.due ? `<p><b>${dueLine(a)}</b></p>` : ''}
-      <div class="row">${my < 0 ? `<button class="main" data-do="any">${half() ? 'احجز حزبًا' : 'احجز جزءًا'}</button>` : `<button class="main" data-read="${my + 1}">أكمل قراءتك</button>`}${wa(shareText(), 'أرسل للواتساب')}<button data-do="copy">نسخ</button></div>`;
+      ${my < 0 ? `<button class="main" data-do="any">${half() ? 'احجز حزبًا' : 'احجز جزءًا'}</button>` : `<button class="main" data-read="${my + 1}">أكمل قراءتك</button>`}
+      <div class="row">${wa(shareText(), 'أرسل للواتساب')}<button data-do="copy">نسخ الدعوة</button></div></div>`;
     $('grid').className = half() ? 'h' : '';
     $('grid').innerHTML = a.j.map((x, i) => {
       const mine = me && x.u === me.uid && x.s === 1, label = x.s === 2 ? 'اكتمل' : x.s === 1 ? (mine ? 'معك' : x.n) : x.p > first(i) ? 'يُكمَل' : 'متاح';
@@ -151,6 +153,7 @@ function draw() {
       return `<button class="s${x.s}" data-juz="${i + 1}" aria-label="${esc(juzNo(i + 1) + '، ' + full)}"><em>${x.s < 2 ? `<i style="height:${readPages(x, i) / pages(i) * 100}%"></i>` : ''}<b>${ar(i + 1)}</b></em><span>${esc(label)}</span></button>`;
     }).join('');
   } else {
+    $('sum').className = '';
     $('sum').innerHTML = `<h1>${state.done.length ? 'اكتملت كل الختمات' : 'لم تبدأ ختمة بعد'}</h1><p>${admin ? 'أضف اسم من تريدون الختمة صدقةً عنه لتبدأ.' : state.done.length ? 'تقبّل الله منكم. تبدأ ختمة جديدة حين يضيف المشرف اسمًا.' : 'أول من يسجّل يصبح المشرف، ويضيف الأسماء.'}</p>
       ${admin ? '<button class="main" data-do="add">أضف اسمًا</button>' : me ? '' : '<button class="main" data-do="enter">دخول</button>'}`;
     $('grid').innerHTML = '';
@@ -661,11 +664,21 @@ const qWhere = q => (PG ? `صفحة ${ar(pageOf(q.k) + 1)}، ` : '') + ayaName(q
 const ARCH = `<svg viewBox="0 0 400 176" aria-hidden="true"><g stroke="#e2bd68" stroke-width="2"><path d="M1 178V132C1 66 92 78 142 48C174 29 191 18 200 2C209 18 226 29 258 48C308 78 399 66 399 132V178" style="fill:light-dark(#fdf8ec,#0f3029)" vector-effect="non-scaling-stroke"/></g>
   <path d="M8 178V134C8 76 98 86 146 57C176 39 192 28 200 14C208 28 224 39 254 57C302 86 392 76 392 134V178" fill="none" stroke="#b38a35"/>
   <g fill="#0c5242" stroke="#b38a35" stroke-width="1.5"><path d="M200 15V62M188 84L200 62L212 84" fill="none"/><path d="M184 84H216L210 98C228 106 230 130 212 142H188C170 130 172 106 190 98Z"/><path d="M190 142H210L216 151H184Z"/><path d="M200 105C207 114 209 119 206 125C203 130 197 130 194 125C191 119 193 114 200 105Z" fill="#ffd978" stroke="none"/></g></svg>`;
+const qSpot = () => Q && (Q.k > 1001 || Q.m) ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.';
+const qButtons = () => `<div class="row"><button type="button" data-do="toc">الفهرس</button><button type="button" data-do="shareQ">انشر الرابط</button>`;
+const qStart = () => Q && (Q.k > 1001 || Q.m) ? 'أكمل القراءة' : 'ابدأ القراءة';
+const qDone = () => Q && Q.n ? `<p>ختمت القرآن ${times(Q.n)}</p>` : '';
+/** الختمة الجارية تأخذ القوس، والمصحف والتسبيح زران تحتها. وبلا ختمة يرجع القوس للمصحف. */
 function drawCard() {
-  const on = Q && (Q.k > 1001 || Q.m), n = Q ? Q.n : 0;
-  $('quran').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}
-    <div class="row"><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button><button data-do="zikr">التسبيح</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
+  const el = $('quran'), small = !!(state && state.active);
+  el.className = small ? 'slim' : 'arch';
+  small ? $('hero').after(el) : $('tabs').before(el);
+  el.innerHTML = small
+    ? `<button data-do="qMenu"><b>المصحف</b><small>${Q && (Q.k > 1001 || Q.m) ? 'أكمل قراءتك' : 'اقرأ القرآن كاملًا'}</small></button><button data-do="zikr"><b>التسبيح</b><small>سبّح ونعدّ لك</small></button>`
+    : `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${qStart()}</button><p>${qSpot()}</p>${qDone()}
+    ${qButtons()}<button data-do="zikr">التسبيح</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
+function qMenu() { box(`<h2>القرآن الكريم</h2><p>${qSpot()}</p>${qDone()}<button type="button" class="main" data-do="quran">${qStart()}</button>${qButtons()}<button type="button" data-remind="quran">ذكّرني يوميًا</button></div>`); }
 function moveQ(k, m) { Q = { k, m, t: Date.now(), n: Q ? Q.n : 0 }; keep('quran', Q); clearTimeout(qt); qt = setTimeout(sendQ, 8000); }
 async function sendQ() {
   clearTimeout(qt);
@@ -864,7 +877,8 @@ document.addEventListener('click', async e => {
   else if (d.remind) remindBox(d.remind);
   else if (d.late) lateDo(d.late.split('/'));
   else if (d.do === 'seen') act({ do: 'seen' });
-  else if (d.do === 'quran') openQuran();
+  else if (d.do === 'qMenu') qMenu();
+  else if (d.do === 'quran') { shutBox(); openQuran(); }
   else if (d.do === 'toc') tocBox();
   else if (d.toc) { tocBy = d.toc; tocBox(); }
   else if (d.go) goQ(+d.go);

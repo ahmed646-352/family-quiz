@@ -16,6 +16,7 @@ const juzNo = n => `${unit()} ${ar(n)}`;
 const ofAll = () => half() ? '٦٠ حزبًا' : '٣٠ جزءًا';
 const num = n => ar(Number(n).toLocaleString('en').replace(/,/g, '٬'));
 const title = c => (c.g === 'm' ? 'المرحوم ' : c.g === 'f' ? 'المرحومة ' : '') + c.n;
+const forWho = c => c.g === 'k' ? `«${c.n}»` : `صدقةً عن ${title(c)}`;
 const stop = x => `صفحة ${ar(x.p)}` + (x.a ? `، ${SURAHS[x.a.split(':')[0] - 1]} آية ${ar(x.a.split(':')[1])}` : '');
 const pages = i => last(i) - first(i) + 1;
 const readPages = (x, i) => x.s === 2 ? pages(i) : x.p ? x.p - first(i) : 0;
@@ -39,11 +40,15 @@ function dueLine(a) {
 }
 const dua = c => c.g === 'f'
   ? 'اللهم اغفر لها وارحمها، وعافها واعفُ عنها، وأكرم نزلها، ووسّع مدخلها، واجعل ثواب ما قرأناه نورًا لها في قبرها ورفعةً في درجاتها.'
+  : c.g === 'k' ? 'اللهم تقبّل منا ختم كتابك، واجعل القرآن ربيع قلوبنا ونور صدورنا وجلاء أحزاننا، واجعله شفيعًا لنا يوم القيامة، واغفر لنا ولوالدينا وللمسلمين أجمعين.'
   : c.g === 'm' ? 'اللهم اغفر له وارحمه، وعافه واعفُ عنه، وأكرم نزله، ووسّع مدخله، واجعل ثواب ما قرأناه نورًا له في قبره ورفعةً في درجاته.'
   : 'اللهم تقبّل منا هذه الختمة، واجعل ثوابها صدقةً عمّن نويناها له، واغفر لنا وله وارحمنا أجمعين.';
 
 /* ---------- الختمة المعروضة من بين الجارية ---------- */
 let pick = new URLSearchParams(location.search).get('k') || load('pick', '');
+// ختمات خاصة وصل رابطها إلى هذا الجهاز؛ لا يرسلها الخادم إلا لمن يطلبها
+let ks = load('ks', []);
+if (pick && !ks.includes(pick)) ks.push(pick);
 function choose(old) {
   const a = state.actives.find(c => c.id === pick);
   // أُغلقت ختمة والقارئ داخلها: لا نبدّلها تحت يده، والخادم يرفض الحفظ فيها
@@ -56,14 +61,14 @@ const link = c => location.href.split(/[?#]/)[0] + (c && LIVE ? '?k=' + c.id : '
 
 /* ---------- الاتصال ---------- */
 async function call(req) {
-  const body = { ...req };
+  const body = { ...req, ks };
   if (me && !['state', 'enter', 'forgot', 'asked'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
   let r;
   if (LIVE) {
     try { r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); }
     catch { r = { error: 'لا يوجد اتصال، حاول مرة أخرى', offline: true }; }
   } else r = demoCall(body);
-  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; choose(r.closed ? null : old); draw(); }
+  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; ks = [...state.actives, ...state.done].filter(c => c.pv).map(c => c.id); keep('ks', ks); choose(r.closed ? null : old); draw(); }
   if (r.me && me && r.me.uid === me.uid) { Object.assign(me, r.me); keep('me', me); draw(); }
   if (r.code === 'auth') { me = null; keep('me', null); draw(); }
   return r;
@@ -86,15 +91,16 @@ function shareText() {
   const a = state.active, url = link(a);
   if (!a) return `ختمة وصدقة\n${url}`;
   const free = a.j.map((x, i) => x.s === 0 ? ar(i + 1) : 0).filter(Boolean), d = a.j.filter(x => x.s === 2).length;
-  return `ختمة قرآن صدقةً عن ${title(a)}\nأتممنا ${ar(d)} من ${ofAll()}.\n` + (a.due ? dueLine(a) + '.\n' : '') + (free.length ? `المتاح: ${half() ? 'الأحزاب' : 'الأجزاء'} ${free.join('، ')}\n` : 'كل الأجزاء محجوزة، بارك الله فيكم.\n') + `احجز نصيبك واقرأ:\n${url}`;
+  return `ختمة قرآن ${forWho(a)}\nأتممنا ${ar(d)} من ${ofAll()}.\n` + (a.due ? dueLine(a) + '.\n' : '') + (free.length ? `المتاح: ${half() ? 'الأحزاب' : 'الأجزاء'} ${free.join('، ')}\n` : 'كل الأجزاء محجوزة، بارك الله فيكم.\n') + `احجز نصيبك واقرأ:\n${url}`;
 }
 const wa = (t, label) => `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${label}</a>`;
 
+const mineOwn = c => !!me && !!c.pv && c.by === me.uid;
 function draw() {
   if (!state) return;
   const a = state.active, admin = me && me.admin;
   $('tabs').hidden = state.actives.length < 2;
-  $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
+  $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}${c.pv ? '، خاصة' : ''}</small></button>`).join('');
   $('who').textContent = me ? me.name : 'دخول';
   const todo = admin ? state.asks + state.forgot : 0;
   $('todo').hidden = !todo;
@@ -103,10 +109,10 @@ function draw() {
   if (a) {
     const my = me ? a.j.findIndex(x => x.s === 1 && x.u === me.uid) : -1;
     const d = a.j.filter(x => x.s === 2).length, all = a.j.reduce((s, x, i) => s + readPages(x, i), 0), tot = a.j.reduce((s, x, i) => s + pages(i), 0);
-    $('sum').innerHTML = `<p>${a.yr ? 'في ذكرى الوفاة، نختم القرآن صدقةً عن' : 'نختم القرآن صدقةً عن'}</p><h1>${esc(title(a))}</h1>
+    $('sum').innerHTML = `<p>${a.g === 'k' ? 'نختم القرآن معًا' : a.yr ? 'في ذكرى الوفاة، نختم القرآن صدقةً عن' : 'نختم القرآن صدقةً عن'}</p><h1>${esc(title(a))}</h1>
       <div class="track"><i style="width:${all / tot * 100}%"></i></div>
       <p>اكتمل ${ar(d)} من ${ofAll()}</p>${a.due ? `<p><b>${dueLine(a)}</b></p>` : ''}
-      <div class="row">${my < 0 ? `<button class="main" data-do="any">${half() ? 'احجز حزبًا' : 'احجز جزءًا'}</button>` : `<button class="main" data-read="${my + 1}">أكمل قراءتك</button>`}${wa(shareText(), 'أرسل للواتساب')}<button data-do="copy">نسخ</button></div>`;
+      <div class="row">${my < 0 ? `<button class="main" data-do="any">${half() ? 'احجز حزبًا' : 'احجز جزءًا'}</button>` : `<button class="main" data-read="${my + 1}">أكمل قراءتك</button>`}${wa(shareText(), 'أرسل للواتساب')}<button data-do="copy">نسخ</button>${mineOwn(a) ? `<button data-name="${a.id}">تعديل</button>` : ''}</div>`;
     $('grid').className = half() ? 'h' : '';
     $('grid').innerHTML = a.j.map((x, i) => {
       const mine = me && x.u === me.uid && x.s === 1, label = x.s === 2 ? 'اكتمل' : x.s === 1 ? (mine ? 'معك' : x.n) : x.p > first(i) ? 'يُكمَل' : 'متاح';
@@ -134,10 +140,11 @@ function draw() {
   $('extra').hidden = !a;
   if (a) {
     const t = shown(a);
-    $('extra').innerHTML = `<div><h2>ورد سريع صدقةً عن ${esc(a.n)}</h2><ul>${QUICK.map(([k, n, w]) => `<li><div><b>سورة ${n}</b><small>${t[k] ? 'قُرئت ' + times(t[k]) : 'كن أول من يقرؤها'}</small></div><button data-surah="${k}">${w}</button></li>`).join('')}</ul></div>` +
+    $('extra').innerHTML = `<div><h2>ورد سريع ${a.g === 'k' ? '' : 'صدقةً عن ' + esc(a.n)}</h2><ul>${QUICK.map(([k, n, w]) => `<li><div><b>سورة ${n}</b><small>${t[k] ? 'قُرئت ' + times(t[k]) : 'كن أول من يقرؤها'}</small></div><button data-surah="${k}">${w}</button></li>`).join('')}</ul></div>` +
       (a.goal ? `<div><h2>المسبحة الجماعية</h2><p>${roundText(a.sq)}</p><div class="track in"><i style="width:${Math.min(100, t.z / a.goal * 100)}%"></i></div><p>${num(t.z)} من ${num(a.goal)}${t.z >= a.goal ? '، بلغنا الهدف والحمد لله' : ''}</p><button class="main" data-do="tasbih">سبّح معنا</button></div>` : '');
   }
 
+  $('own').innerHTML = `<h2>أنشئ ختمتك وانشر رابطها</h2><p>لقراءة القرآن فقط، أو صدقةً عمّن تحب. لا تنتظر موافقة، ولا تظهر إلا لمن ترسل له رابطها.</p><button class="main" data-do="open">أنشئ ختمة</button>`;
   $('queue').innerHTML = '<h2>الختمات القادمة</h2>' + (state.queue.length
     ? '<ul>' + state.queue.map((c, i) => `<li><div><b>${esc(title(c))}</b>${[i ? '' : 'تبدأ فور اكتمال ختمة جارية', c.yr && 'ذكرى سنوية', c.k === 60 && 'بالأحزاب'].filter(Boolean).map(x => `<small>${x}</small>`).join('')}</div>${admin ? `<button data-name="${c.id}">تعديل</button>` : ''}</li>`).join('') + '</ul>'
     : '<p class="soft">لا توجد أسماء في الانتظار.</p>') +
@@ -223,10 +230,11 @@ function juzBox(n) {
   if (!x) return;
   const mine = me && x.u === me.uid, head = `<h2>${juzNo(n)}</h2><p class="soft">من صفحة ${ar(first(i))} إلى ${ar(last(i))}</p>`;
   const team = x.c.length ? `<p>قرأ فيه: ${x.c.map(esc).join('، ')}</p>` : '';
-  const adm = me && me.admin && (x.s === 2 || x.s === 1 && !mine)
+  const adm = me && (me.admin || mineOwn(a)) && (x.s === 2 || x.s === 1 && !mine)
     ? `<button type="button" class="danger" data-free="${n}">${x.s === 2 ? 'أعد فتحه (للمشرف)' : 'حرّره لقارئ آخر (للمشرف)'}</button>` : '';
   if (x.s === 2) return box(`${head}<p>اكتمل بقراءة <b>${esc(x.n)}</b>، ${ago(x.t)}.</p>${team}${adm}`);
   if (x.s === 1 && !mine) return box(`${head}<p>يقرؤه <b>${esc(x.n)}</b>، ووقف عند ${stop(x)}، ${ago(x.t)}.</p>${team}${adm}`);
+  if (x.s === 0 || mine) fetchJuz(half() ? Math.ceil(n / 2) : n); // يُجهَّز أثناء قراءة النافذة
   if (x.s === 0) return box(`${head}<p>${x.p > first(i) ? `قُرئ بعضه، وتكمله من ${stop(x)}.` : 'متاح للقراءة.'}</p>${team}<button type="button" class="main" data-take="${n}">احجزه وابدأ القراءة</button><button type="button" data-take="${n}" data-paper="1">احجزه، وأقرأ من مصحفي</button>`);
   let o = ''; for (let p = first(i); p <= last(i); p++) o += `<option value="${p}"${p === x.p ? ' selected' : ''}>صفحة ${ar(p)}</option>`;
   box(`${head}<button type="button" class="main" data-read="${n}">أكمل القراءة هنا</button>
@@ -245,33 +253,44 @@ const ask = (h, p, attr, label) => box(`<h2>${h}</h2><p>${p}</p><button type="bu
 const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** mode: add للمشرف، suggest للقارئ، accept لاعتماد اقتراح، edit لاسم موجود */
 function nameBox(mode, c) {
-  const e = c || {}, g = e.g || 'm', cur = c && state.actives.some(x => x.id === c.id), q = c ? state.queue.findIndex(x => x.id === c.id) : -1;
+  const e = c || {}, g = e.g || (mode === 'open' ? 'k' : 'm'), cur = c && state.actives.some(x => x.id === c.id), q = c ? state.queue.findIndex(x => x.id === c.id) : -1;
   const opt = (list, sel) => list.map(([v, t]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${t}</option>`).join('');
-  const sq = e.sq || ROUND, amount = p => (sq.find(x => x[0] === p) || [])[1], own = sq.find(x => !PHRASES.includes(x[0])) || ['', ''];
+  const sq = e.sq || ROUND, amount = p => (sq.find(x => x[0] === p) || [])[1], extra = sq.find(x => !PHRASES.includes(x[0])) || ['', ''];
+  const own = mode === 'open' || c && c.pv;
   const more = mode === 'suggest' ? '' :
     (cur ? `<label>نختم قبل (اختياري)<input type="date" name="due" id="cdue" value="${e.due ? iso(e.due) : ''}"></label>`
       : `<label>التقسيم<select name="k" id="ck">${opt([[30, '٣٠ جزءًا'], [60, '٦٠ حزبًا (نصف جزء لكل قارئ)']], e.k || 30)}</select></label>
          <label>مدة الختمة بالأيام (اختياري)<input name="days" id="cdays" inputmode="numeric" maxlength="3" value="${e.d ? ar(e.d) : ''}" placeholder="مثال: ٧"></label>`) +
-    `<label>تاريخ الوفاة، لختمة تلقائية في ذكراها كل سنة (اختياري)<input type="date" name="dd" id="cdd" max="${iso(Date.now())}" value="${esc(e.dd || '')}"></label>
-     <fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. اترك العدد فارغًا لما لا تريده.</p>
+    (own ? '' : `<label id="ddL"${g === 'k' ? ' hidden' : ''}>تاريخ الوفاة، لختمة تلقائية في ذكراها كل سنة (اختياري)<input type="date" name="dd" id="cdd" max="${iso(Date.now())}" value="${esc(e.dd || '')}"></label>`) +
+    `<fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. اترك العدد فارغًا لما لا تريده.</p>
      ${PHRASES.map((p, i) => `<label class="dz"><span>${p}</span><input name="q${i}" id="cq${i}" inputmode="numeric" maxlength="4" value="${ar(amount(p) || '')}"></label>`).join('')}
-     <div class="dz"><input name="qt" id="cqt" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه" value="${esc(own[0])}"><input name="qn" id="cqn" inputmode="numeric" maxlength="4" aria-label="عدد الذكر الآخر" value="${ar(own[1])}"></div></fieldset>
+     <div class="dz"><input name="qt" id="cqt" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه" value="${esc(extra[0])}"><input name="qn" id="cqn" inputmode="numeric" maxlength="4" aria-label="عدد الذكر الآخر" value="${ar(extra[1])}"></div></fieldset>
      <label>هدف المسبحة (صفر لإخفائها)<input name="goal" id="cgoal" inputmode="numeric" maxlength="8" value="${ar(e.goal ?? 10000)}"></label>`;
-  box(`<h2>${{ add: 'ختمة صدقةً عن', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
-    <form><label>الاسم<input name="name" id="cname" maxlength="60" value="${esc(e.n || '')}" required autocomplete="off"></label>
-    <label>اللقب والدعاء<select name="g" id="cg">${opt([['m', 'المرحوم'], ['f', 'المرحومة'], ['n', 'بدون لقب']], g)}</select></label>
+  box(`<h2>${{ add: 'ختمة جديدة', open: 'أنشئ ختمتك', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
+    <form><label>نوع الختمة<select name="g" id="cg">${opt([['k', 'ختمة عامة، بدون صدقة عن أحد'], ['m', 'صدقة عن المرحوم'], ['f', 'صدقة عن المرحومة'], ['n', 'صدقة، بدون لقب']].slice(mode === 'suggest' ? 1 : 0), g)}</select></label>
+    <label><span id="nameL"></span><input name="name" id="cname" maxlength="60" value="${esc(e.n || '')}" required autocomplete="off"></label>
     ${mode === 'add' || mode === 'accept' ? '<label>متى تبدأ؟<select name="now" id="cnow"><option value="1">الآن، مع الختمات الجارية</option><option value="">في الانتظار، بعد اكتمال ختمة جارية</option></select></label>' : ''}
-    ${more}<p class="err" role="alert"></p><button class="main">${{ add: 'أضف', suggest: 'أرسل الطلب', accept: 'اعتمد وأضفه', edit: 'احفظ' }[mode]}</button></form>
+    ${more}<p class="err" role="alert"></p><button class="main">${{ add: 'أضف', open: 'أنشئ الختمة', suggest: 'أرسل الطلب', accept: 'اعتمد وأضفه', edit: 'احفظ' }[mode]}</button></form>
     ${q >= 0 ? `<button type="button" data-start="${c.id}">ابدأها الآن مع الجارية</button>` : ''}
     ${q > 0 ? `<button type="button" data-up="${c.id}">قدّمه في الترتيب</button>` : ''}
     ${mode === 'edit' || mode === 'accept' ? `<button type="button" class="danger" data-del="${c.id}">${mode === 'accept' ? 'ارفض الاقتراح' : 'احذف هذه الختمة'}</button>` : ''}`);
+  const kind = () => {
+    const k = $('cg').value === 'k';
+    $('nameL').textContent = k ? 'اسم الختمة' : 'اسم المتوفى'; $('cname').placeholder = k ? 'مثال: ختمة رمضان' : '';
+    if ($('ddL')) $('ddL').hidden = k;
+  };
+  $('cg').onchange = kind; kind();
   onForm(async v => {
     if (v.due !== undefined) v.due = v.due ? new Date(v.due + 'T23:59:59').getTime() : 0;
     if (v.qt !== undefined) { v.sq = PHRASES.map((p, i) => [p, v['q' + i]]).concat([[v.qt, v.qn]]); for (const k in v) if (/^q(\d+|t|n)$/.test(k)) delete v[k]; }
     const r = await call({ do: mode === 'edit' ? 'rename' : mode, id: c && c.id, ...v });
     if (r.error) return r.error;
+    if (r.opened) { select(r.opened); return openedBox(); }
     shutBox(); toast(mode === 'suggest' ? 'وصل طلبك إلى المشرف' : mode === 'edit' ? 'حُفظ التعديل' : 'أُضيف الاسم');
   });
+}
+function openedBox() {
+  box(`<h2>ختمتك جاهزة</h2><p>${LIVE ? 'أرسل رابطها لمن تحب، ومن يفتحه يحجز ويقرأ معك.' : 'في النسخة التجريبية لا يعمل الرابط على أجهزة أخرى. بعد تشغيل الموقع يظهر هنا رابط خاص بختمتك.'}</p>${LIVE ? `<p dir="ltr" style="overflow-wrap:anywhere">${esc(link(state.active))}</p>` : ''}<button type="button" class="main" data-do="copy">انسخ الدعوة والرابط</button>${wa(shareText(), 'أرسل للواتساب')}`);
 }
 let asks = [];
 async function asksBox() {
@@ -326,19 +345,21 @@ function tasbihBox() {
   if (!me) return enterBox(tasbihBox);
   const a = state.active; const old = load('bead', null);
   bead = old && old.id === a.id ? old : { id: a.id, n: 0 };
-  box(`<h2>صدقةً عن ${esc(title(a))}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p id="beadAll" class="soft" style="text-align:center"></p>`);
+  box(`<h2>${esc(forWho(a))}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p id="beadAll" class="soft" style="text-align:center"></p>`);
   paintTap();
 }
 async function openSurah(k) {
   if (!me) return enterBox(() => openSurah(k));
   const s = +k, id = state.active.id;
   showReader(`سورة ${SURAHS[s - 1]}`);
+  again = () => openSurah(k);
+  const turnNo = opening;
   const v = await loadJuz(s === 36 ? [22, 23] : s === 67 ? [29] : [30]);
-  if (!v || $('reader').hidden) return;
+  if (!v || $('reader').hidden || turnNo !== opening) return;
   R = { surah: k, id, v: v.filter(r => r[0] === s) };
   $('text').innerHTML = ayat(R.v, ''); $('text').style.setProperty('--fs', fs + 'px');
   $('prev').disabled = true; $('next').disabled = false; $('next').textContent = 'أتممتها'; $('page').scrollTop = 0;
-  $('rs').textContent = `صدقةً عن ${title(state.active)}`; surahCount();
+  $('rs').textContent = `${forWho(state.active)}`; surahCount();
 }
 function surahCount() { if (state.active && R.id === state.active.id) $('pn').textContent = times(shown(state.active)[R.surah] || 0).replace(/^٠ مرة$/, 'لم تُقرأ بعد'); }
 
@@ -359,8 +380,8 @@ function userBox(u) {
 }
 function pastBox(c, fresh, started) {
   const t0 = c.t || { z: 0, s: {} }, extras = QUICK.filter(([k]) => t0.s[k]).map(([k, n]) => `سورة ${n} ${times(t0.s[k])}`).concat(t0.z ? `${num(t0.z)} في المسبحة` : []);
-  const t = `اكتملت بحمد الله ختمة القرآن صدقةً عن ${title(c)}.\n${dua(c)}` + (started ? `\n\nوبدأنا ختمة جديدة صدقةً عن ${title(state.active)}، احجز نصيبك:\n${link(state.active)}` : '');
-  box(`<h2>${fresh ? 'اكتملت الختمة' : 'ختمة'} صدقةً عن ${esc(title(c))}</h2><p class="dua">${dua(c)}</p>
+  const t = `اكتملت بحمد الله ختمة القرآن ${forWho(c)}.\n${dua(c)}` + (started ? `\n\nوبدأنا ختمة جديدة ${forWho(state.active)}، احجز نصيبك:\n${link(state.active)}` : '');
+  box(`<h2>${fresh ? 'اكتملت الختمة' : 'ختمة'} ${esc(forWho(c))}</h2><p class="dua">${dua(c)}</p>
     ${extras.length ? `<p>ومعها: ${extras.join('، ')}.</p>` : ''}
     <p class="soft">من ${day(c.b)} إلى ${day(c.e)}. شارك فيها: ${c.r.map(esc).join('، ')}.</p>
     ${fresh ? `<p><b>${started ? 'أُغلقت، وبدأت ختمة ' + esc(title(state.active)) + '.' : 'أُغلقت هذه الختمة.' + (state.actives.length ? ' ويمكنك المشاركة في الختمات الجارية.' : '')}</b></p>` : ''}${wa(t, 'أرسل الخبر للواتساب')}`);
@@ -368,6 +389,32 @@ function pastBox(c, fresh, started) {
 
 /* ---------- القراءة ---------- */
 const cacheJ = {};
+/** ملفات المصحف ثابتة: تُحفظ على الجهاز بعد أول تنزيل، وتُعاد المحاولة مرة إن تعثر الاتصال. */
+const coming = {}; // تنزيل جارٍ: لا يُطلب الملف مرتين معًا
+const getFile = url => coming[url] ??= fetchFile(url).finally(() => { delete coming[url]; });
+async function fetchFile(url) {
+  let store = null;
+  try { store = await caches.open('khatma-mushaf-1'); const hit = await store.match(url); if (hit) return await hit.json(); } catch {}
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});
+      if (!r.ok) throw new Error(r.status);
+      const copy = r.clone(), data = await r.json();
+      if (store) store.put(url, copy).catch(() => {});
+      return data;
+    } catch (e) { if (i) throw e; }
+  }
+}
+/** يجهّز المصحف قبل أن يطلبه القارئ: خط العرض المختار، ثم أجزاؤه التي يقرؤها. */
+function warmUp() {
+  if (navigator.connection && navigator.connection.saveData) return;
+  document.fonts.load(`20px ${view === 'text' ? 'Mushaf' : 'M' + view}`, 'قرآن').catch(() => {});
+  const a = state && state.active;
+  if (!a) return;
+  const list = a.j.map((x, i) => me && x.s === 1 && x.u === me.uid ? i + 1 : 0).filter(Boolean);
+  for (const n of list.length ? list : [a.j.findIndex(x => x.s === 0) + 1]) if (n) fetchJuz(half() ? Math.ceil(n / 2) : n);
+}
+const fetchJuz = j => Promise.all([loadJuz([j], true), view === 'text' ? null : loadPrint(view, j)]);
 let R = null; // الجزء المفتوح
 let fs = load('fs', 27);
 function showReader(t) {
@@ -375,15 +422,15 @@ function showReader(t) {
   $('reader').hidden = false; document.body.style.overflow = 'hidden';
   $('rt').textContent = t; $('text').textContent = 'جارٍ فتح المصحف…'; $('rs').textContent = ''; $('pn').textContent = '';
   $('prev').disabled = $('next').disabled = true;
-  R = null;
+  R = null; opening++;
   if (location.hash !== '#read') location.hash = 'read';
 }
-async function loadJuz(list) {
+async function loadJuz(list, quiet) {
   try {
     const parts = [];
-    for (const n of list) parts.push(cacheJ[n] ??= await (await fetch(`quran/${n}.json`)).json());
+    for (const n of list) parts.push(cacheJ[n] ??= await getFile(`quran/${n}.json`));
     return parts.flat();
-  } catch { $('text').textContent = 'تعذّر تحميل الصفحات. تأكد من الاتصال ثم افتحها من جديد.'; return null; }
+  } catch { if (!quiet) loadFail(); return null; }
 }
 /* طريقة العرض: نص مكبّر، أو صفحات المصحف المطبوع بأسطرها */
 const VIEWS = [['1405', 'مصحف المدينة (١٤٠٥هـ)', 'صفحات المصحف القديم المنتشر، ١٥ سطرًا'], ['1441', 'مصحف المدينة (١٤٤١هـ)', 'صفحات الطبعة الجديدة، ١٥ سطرًا'], ['text', 'نص مكبّر', 'خط كبير تتحكم في حجمه']];
@@ -391,17 +438,25 @@ let view = load('view', '1405');
 const keyOf = a => a.split(':')[0] * 1000 + +a.split(':')[1];
 const printed = {};
 async function loadPrint(ed, j) {
-  try { return printed[ed + j] ??= await (await fetch(`mushaf/${ed}/${j}.json`)).json(); } catch { return null; }
+  try { return printed[ed + j] ??= await getFile(`mushaf/${ed}/${j}.json`); } catch { return null; }
+}
+let again = null, opening = 0; // رقم آخر فتح، فلا يظهر جزء سابق تأخر تحميله
+function loadFail() {
+  if ($('reader').hidden) return;
+  $('text').innerHTML = '<div class="fail"><p>تعذّر تحميل المصحف. تأكد من الاتصال.</p><button type="button" class="main" data-do="again">حاول مرة أخرى</button></div>';
 }
 async function openReader(n) {
   const x = state.active.j[n - 1], id = state.active.id, h = half(), lo = first(n - 1), hi = last(n - 1), name = juzNo(n), juz = h ? Math.ceil(n / 2) : n;
   showReader(name);
+  again = () => openReader(n);
+  const turnNo = opening;
+  fetchJuz(juz); // الملفان معًا
   let v = await loadJuz([juz]);
-  if (!v || $('reader').hidden) return;
+  if (!v || $('reader').hidden || turnNo !== opening) return;
   if (h) v = v.filter(r => { const k = r[0] * 1000 + r[1]; return k >= HSTART[n - 1] && k < (HSTART[n] || 1e9); });
   const old = load('pend', null), p = old && old.id === id && old.j === n ? old : x;
   const r = { n, id, v, lo, hi, name, juz, p: p.p || lo, a: p.a || '', page: new Map(v.map(r => [r[0] * 1000 + r[1], r[2]])) };
-  if (!await setView(r)) return;
+  if (!await setView(r) || turnNo !== opening) return;
   R = r;
   if (p === old) queueSave();
   drawPage();
@@ -415,7 +470,7 @@ async function setView(r) {
   }
   const all = await loadPrint(view, r.juz);
   if ($('reader').hidden) return false;
-  if (!all) { $('text').textContent = 'تعذّر تحميل صفحات المصحف. تأكد من الاتصال، أو اختر «نص مكبّر» من زر العرض.'; return false; }
+  if (!all) { loadFail(); return false; }
   r.print = all.filter(([, L]) => L.some(l => l[6].some(w => r.page.has(w[2]))));
   r.pages = r.print.map(x => x[0]);
   const want = r.a ? keyOf(r.a) : r.v.find(x => x[2] === r.p)[0] * 1000 + r.v.find(x => x[2] === r.p)[1];
@@ -575,8 +630,10 @@ document.addEventListener('click', async e => {
   else if (d.bead) { const sq = state.active ? state.active.sq : [['', 1]], i = where(sq, bead.n++).i; keep('bead', bead); tap(bead.id, 'z'); paintTap(); navigator.vibrate?.(where(sq, bead.n).i !== i ? 120 : 15); }
   else if (d.do === 'tasbih') tasbihBox();
   else if (d.do === 'asks') asksBox();
+  else if (d.do === 'open') me ? nameBox('open') : enterBox(() => nameBox('open'));
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));
   else if (d.do === 'hide') { await act({ do: 'hide', hide: !me.hide }, me.hide ? 'سيظهر اسمك للقرّاء' : 'ستظهر باسم «فاعل خير»') && shutBox(); }
+  else if (d.do === 'again') again && again();
   else if (d.do === 'look') lookBox();
   else if (d.themeSet) { theme = d.themeSet; keep('theme', theme); if (theme === 'auto') delete document.documentElement.dataset.theme; applyTheme(); lookBox(); }
   else if (d.view) { await changeView(d.view); lookBox(); }
@@ -618,6 +675,7 @@ async function refresh() { checkAsked(); const r = await call({ do: 'state' }); 
   notice();
   await refresh();
   if (me) { await call({ do: 'me' }); flush(); sendTaps(); }
+  setTimeout(warmUp, 800);
   setInterval(() => { if (!document.hidden && !typing()) refresh(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); if (Object.keys(taps).length) sendTaps(); } else if (!typing()) refresh(); });
   addEventListener('online', () => { flush(); sendTaps(); });

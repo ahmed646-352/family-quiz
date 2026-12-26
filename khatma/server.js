@@ -11,7 +11,7 @@ var SURAHS_QUICK = ['36', '67', '112'];
 var PHRASES = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'أستغفر الله', 'سبحان الله وبحمده', 'اللهم صلِّ على محمد', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها'];
 var ROUND = [[PHRASES[0], 10], [PHRASES[1], 10], [PHRASES[2], 10], [PHRASES[3], 10], [PHRASES[4], 10]]; // دورة المسبحة المعتادة
 var FREE = 0, READING = 1, DONE = 2;
-var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, KEEP_DONE = 100, DAY = 86400000;
+var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, MAX_OWN = 2, MAX_PRIVATE = 40, KEEP_DONE = 100, DAY = 86400000;
 
 function firstPage_(c, i) { return (c.k === 60 ? HFIRST : FIRST)[i]; }
 function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
@@ -47,7 +47,7 @@ function doPost(e) {
   var cache = CacheService.getScriptCache();
   if (req.do === 'state') {
     var hit = cache.get('state');
-    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    if (hit && !(req.ks && req.ks.length)) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
   }
   outbox_ = [];
   var lock = LockService.getScriptLock();
@@ -59,9 +59,10 @@ function doPost(e) {
     catch (x) { if (!x.user) throw x; out = { error: x.message, code: x.code }; }
     if (db.commit()) cache.remove('state');
     // عند الخطأ أيضًا نعيد الحالة الحالية حتى تتحدّث شاشة القارئ
-    out.state = publicState_(db);
+    var own = Array.isArray(req.ks) && req.ks.length > 0;
+    out.state = publicState_(db, own ? req.ks : []);
     var plain = JSON.stringify({ state: out.state });
-    if (plain.length < 45000) cache.put('state', plain, 300);
+    if (!own && plain.length < 45000) cache.put('state', plain, 300);
     answer = out;
   } catch (x) {
     outbox_ = [];
@@ -122,7 +123,14 @@ function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p);
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
-function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active'; }); }
+function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active' && !c.pv; }); }
+/** الختمات الخاصة: ينشئها أي قارئ، ولا تظهر إلا لصاحبها ومن شارك فيها ومن معه رابطها. */
+function mine_(db, id) {
+  return people_(db).filter(function (c) {
+    return c.pv && (c.by === id || (c.st === 'active' && c.j.some(function (x) { return x[1] === id; })));
+  }).slice(-10).map(function (c) { return c.id; });
+}
+function addKeys_(q, more) { q.ks = (Array.isArray(q.ks) ? q.ks.map(String) : []).concat(more).filter(function (k, i, l) { return l.indexOf(k) === i; }).slice(0, 20); }
 function startNext_(db, now) {
   var c = people_(db).filter(function (c) { return c.st === 'queue'; })[0];
   if (c) start_(c, now);
@@ -167,7 +175,7 @@ function anniversaries_(db, now) {
 function fields_(c, q, now) {
   c.n = text_(q.name, 60);
   if (c.n.length < 2) fail_('اكتب الاسم');
-  c.g = ['m', 'f', 'n'].indexOf(q.g) < 0 ? 'm' : q.g;
+  c.g = ['m', 'f', 'n', 'k'].indexOf(q.g) < 0 ? 'm' : q.g; // k: ختمة عامة بلا صدقة عن أحد
   if (c.st !== 'active' && q.k) c.k = Number(q.k) === 60 ? 60 : 30;
   if (q.days !== undefined) c.d = Math.min(365, Math.max(0, Math.round(Number(digits_(q.days))) || 0));
   if (q.due !== undefined) { var t = Number(q.due) || 0; c.due = t > c.b && t < now + 3 * 365 * DAY ? t : 0; }
@@ -177,7 +185,8 @@ function fields_(c, q, now) {
       .filter(function (x) { return x[0] && x[1] > 0; });
     if (sq.length) c.sq = sq; else if (c.goal) fail_('اكتب عددًا لذكر واحد على الأقل في المسبحة');
   }
-  if (q.dd !== undefined && q.dd !== (c.dd || '')) {
+  if (c.pv || c.g === 'k') { delete c.dd; delete c.ay; }
+  else if (q.dd !== undefined && q.dd !== (c.dd || '')) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.dd)) {
       if (!(Date.parse(q.dd) <= now + DAY)) fail_('تاريخ الوفاة غير صحيح');
       c.dd = q.dd; markYear_(c, now);
@@ -185,11 +194,12 @@ function fields_(c, q, now) {
   }
 }
 
-function publicState_(db) {
+function publicState_(db, keys) {
   var who = function (id) { var u = db.rows['u:' + id]; return !u ? 'قارئ' : u.v ? 'فاعل خير' : u.n; };
   var team = function (ids) { return ids.map(who).filter(function (n, i, l) { return l.indexOf(n) === i; }); };
-  var all = people_(db), brief = function (c) {
-    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
+  var own = people_(db).filter(function (c) { return c.pv && keys.indexOf(c.id) >= 0; });
+  var all = people_(db).filter(function (c) { return !c.pv; }), brief = function (c) {
+    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, pv: c.pv || 0, by: c.pv ? c.by : '', t: tally_(db, c.id) };
   };
   var full = function (a) {
     var act = brief(a);
@@ -200,11 +210,11 @@ function publicState_(db) {
     return act;
   };
   return {
-    actives: actives_(db).map(full),
+    actives: actives_(db).concat(own.filter(function (c) { return c.st === 'active'; })).map(full),
     forgot: db.list('u:').filter(function (u) { return u.q; }).length,
     asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
-    done: all.filter(function (c) { return c.st === 'done'; }).sort(function (x, y) { return y.e - x.e; }).slice(0, 60).map(function (c) {
+    done: all.concat(own).filter(function (c) { return c.st === 'done'; }).sort(function (x, y) { return y.e - x.e; }).slice(0, 60).map(function (c) {
       var b = brief(c); b.b = c.b; b.e = c.e; b.r = team(c.r); return b;
     })
   };
@@ -232,6 +242,7 @@ function handle_(db, q, now) {
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
   if (!u || !th || u.t.indexOf(th) < 0 || u.x) fail_('سجّل دخولك من جديد', 'auth');
+  addKeys_(q, mine_(db, u.id));
   var me = function () { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v }; };
 
   if (q.do === 'me') return { me: me() };
@@ -248,8 +259,23 @@ function handle_(db, q, now) {
     if (key === 'z') tl.z += n; else tl.s[key] = (tl.s[key] || 0) + n;
     return {};
   }
+  if (q.do === 'open') {
+    var ps = people_(db).filter(function (x) { return x.pv && x.st === 'active'; });
+    if (ps.filter(function (x) { return x.by === u.id; }).length >= MAX_OWN) fail_('لديك ختمتان جاريتان، أتمّ إحداهما أولًا');
+    if (ps.length >= MAX_PRIVATE) { // نزيل ما هُجر أكثر من شهر
+      ps.filter(function (x) { return now - Math.max.apply(null, x.j.map(function (y) { return y[4]; }).concat(x.b)) > 30 * DAY; })
+        .forEach(function (x) { delete db.rows['c:' + x.id]; delete db.rows['t:' + x.id]; ps.pop(); });
+      if (ps.length >= MAX_PRIVATE) fail_('اكتمل عدد الختمات الخاصة الآن، حاول لاحقًا');
+    }
+    var pc = { id: rand_().slice(0, 10), st: 'queue', o: nextOrder_(db), by: u.id, pv: 1 };
+    fields_(pc, q, now);
+    start_(pc, now);
+    db.rows['c:' + pc.id] = pc;
+    addKeys_(q, [pc.id]);
+    return { opened: pc.id };
+  }
   if (q.do === 'suggest') {
-    var open = people_(db).filter(function (x) { return x.st !== 'done'; });
+    var open = people_(db).filter(function (x) { return x.st !== 'done' && !x.pv; });
     if (open.length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
     if (open.filter(function (x) { return x.st === 'ask' && x.by === u.id; }).length >= 3) fail_('لديك ٣ اقتراحات تنتظر المشرف');
     var s = { id: rand_().slice(0, 8), st: 'ask', o: nextOrder_(db), by: u.id };
@@ -259,11 +285,12 @@ function handle_(db, q, now) {
     return {};
   }
 
-  if (!u.a) fail_('هذه الخطوة للمشرف فقط');
+  var pr = db.rows['c:' + q.id], owner = pr && pr.pv && pr.by === u.id && (q.do === 'rename' || q.do === 'remove');
+  if (!u.a && !owner) fail_('هذه الخطوة للمشرف فقط');
   var c = db.rows['c:' + q.id], t = db.rows['u:' + q.user];
   switch (q.do) {
     case 'add':
-      if (people_(db).filter(function (x) { return x.st !== 'done'; }).length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
+      if (people_(db).filter(function (x) { return x.st !== 'done' && !x.pv; }).length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
       var a1 = { id: rand_().slice(0, 8), st: 'queue', o: nextOrder_(db) };
       fields_(a1, q, now);
       if (q.now) startNow_(db, a1, now);
@@ -323,7 +350,7 @@ function handle_(db, q, now) {
       if (!t) fail_('القارئ غير موجود');
       if (t.id === u.id) fail_('لا يمكنك إيقاف حسابك');
       t.x = t.x ? 0 : 1; t.t = [];
-      if (t.x) actives_(db).forEach(function (a) { a.j.forEach(function (x) { if (x[0] === READING && x[1] === t.id) release_(x, now); }); });
+      if (t.x) people_(db).filter(function (x) { return x.st === 'active'; }).forEach(function (a) { a.j.forEach(function (x) { if (x[0] === READING && x[1] === t.id) release_(x, now); }); });
       return {};
   }
   fail_('طلب غير معروف');
@@ -356,6 +383,7 @@ function enter_(db, q, now) {
   }
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);
+  addKeys_(q, mine_(db, u.id));
   return { token: token, me: { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v } };
 }
 
@@ -378,7 +406,7 @@ function juz_(db, q, now, u, me) {
     return {};
   }
   if (q.do === 'free') {
-    if (!u.a) fail_('هذه الخطوة للمشرف فقط');
+    if (!u.a && !(c.pv && c.by === u.id)) fail_('هذه الخطوة للمشرف فقط');
     if (x[0] === DONE) {
       var r = db.rows['u:' + x[1]];
       if (r) r.c = Math.max(0, r.c - 30 / c.j.length);
@@ -411,7 +439,8 @@ function juz_(db, q, now, u, me) {
   // الأقدم يُحذف حفاظًا على مساحة التخزين، إلا من له ذكرى سنوية
   people_(db).filter(function (y) { return y.st === 'done' && !y.dd; }).sort(function (m, n) { return n.e - m.e; }).slice(KEEP_DONE)
     .forEach(function (y) { delete db.rows['c:' + y.id]; delete db.rows['t:' + y.id]; });
-  var next = startNext_(db, now);
-  mail_('اكتملت ختمة ' + c.n, 'اكتملت بحمد الله ختمة القرآن صدقةً عن ' + c.n + '.' + (next ? '\nوبدأت ختمة ' + next.n + '.' : ''));
+  addKeys_(q, [c.id]);
+  var next = c.pv ? null : startNext_(db, now);
+  if (!c.pv) mail_('اكتملت ختمة ' + c.n, 'اكتملت بحمد الله ختمة القرآن: ' + c.n + '.' + (next ? '\nوبدأت ختمة ' + next.n + '.' : ''));
   return { me: me(), closed: c.id, started: next ? next.id : '' };
 }

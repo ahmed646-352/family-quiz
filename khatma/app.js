@@ -185,24 +185,28 @@ let asked = load('asked', null);
 function notice() {
   $('notice').hidden = !asked || !!me;
   if (!asked || me) return;
-  $('noticeT').textContent = asked.ok
-    ? `${asked.name}: غيّر المشرف رقمك السري. ستجد الرقم الجديد في رسالته لك، فادخل به.`
-    : `${asked.name}: طلب تغيير الرقم السري عند المشرف.`;
-  $('noticeB').hidden = !asked.ok;
+  $('noticeT').textContent = asked.name + ': ' + ({
+    chosen: 'وافق المشرف. ادخل برقمك السري الجديد الذي اخترته.',
+    set: 'غيّر المشرف رقمك السري إلى رقم آخر، فاسأله عنه ثم ادخل به.',
+    no: 'لم يُقبل طلب تغيير الرقم السري. تواصل مع المشرف أو أرسل طلبًا جديدًا.'
+  }[asked.ok] || `طلبك عند المشرف، ورمزه ${ar(asked.code || '')}.`);
+  $('noticeB').hidden = asked.ok !== 'chosen' && asked.ok !== 'set';
 }
 async function checkAsked() {
   if (!asked || me || asked.ok) return;
   const r = await call({ do: 'asked', ...asked });
-  if (r.changed && asked) { asked.ok = true; keep('asked', asked); notice(); }
+  const ok = r.error ? '' : r.changed ? (r.chosen ? 'chosen' : 'set') : r.waiting ? '' : 'no';
+  if (ok && asked) { asked.ok = ok; keep('asked', asked); notice(); }
 }
 function forgotBox(name) {
-  box(`<h2>نسيت الرقم السري؟</h2><p class="soft">اكتب اسمك كما سجّلت به. يصل الطلب إلى المشرف، فيعطيك رقمًا جديدًا. قراءتك وموضع توقفك محفوظان.</p>
-    <form><label>الاسم واسم الأب<input name="name" id="gname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label><p class="err" role="alert"></p><button class="main">أرسل الطلب للمشرف</button></form><button type="button" data-enter="old">رجوع</button>`);
+  box(`<h2>نسيت الرقم السري؟</h2><p class="soft">اكتب اسمك كما سجّلت به. واختر رقمًا جديدًا. يعمل الرقم بعد موافقة المشرف. قراءتك وموضع توقفك محفوظان.</p>
+    <form><label>الاسم واسم الأب<input name="name" id="gname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
+    <label>الرقم السري الجديد (٤ إلى ٦ أرقام)<input name="pin" id="gpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label><p class="err" role="alert"></p><button class="main">أرسل الطلب للمشرف</button></form><button type="button" data-enter="old">رجوع</button>`);
   onForm(async v => {
-    const r = await call({ do: 'forgot', name: v.name });
+    const r = await call({ do: 'forgot', name: v.name, pin: v.pin });
     if (r.error) return r.error;
-    asked = { name: v.name, at: r.at }; keep('asked', asked); notice();
-    box('<h2>وصل طلبك إلى المشرف</h2><p>حين يغيّر الرقم يظهر لك إشعار هنا أعلى الصفحة، ويصلك الرقم الجديد من المشرف نفسه في الواتساب.</p>');
+    asked = { name: v.name, at: r.at, code: r.code }; keep('asked', asked); notice();
+    box('<h2>وصل طلبك إلى المشرف</h2><p>رمز طلبك</p><p class="dhikr">' + ar(r.code) + '</p><p>قد يسألك المشرف عن هذا الرمز ليتأكد أنك صاحب الطلب. حين يوافق يظهر لك إشعار أعلى الصفحة، فتدخل برقمك الجديد.</p>');
   });
 }
 function myPinBox() {
@@ -343,7 +347,8 @@ async function usersBox() {
 }
 function userBox(u) {
   const self = u.id === me.uid;
-  box(`<h2>${esc(u.n)}</h2><form><label>رقم سري جديد<input name="pin" id="npin" inputmode="numeric" maxlength="6" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">غيّر الرقم السري</button></form>` +
+  const req = u.code && !u.a ? `<div class="req"><p><b>نسي رقمه واختار رقمًا جديدًا.</b> رمز الطلب <b>${ar(u.code)}</b></p><p class="soft">قبل الموافقة اسأله عن الرمز باتصال أو وجهًا لوجه، حتى لا يأخذ غيره حسابه.</p><button type="button" class="main" data-ok="${u.id}">الرمز صحيح، وافق</button><button type="button" class="danger" data-no="${u.id}">ارفض الطلب</button></div>` : '';
+  box(`<h2>${esc(u.n)}</h2>${req}<form><label>${req ? 'أو اكتب له رقمًا بنفسك' : 'رقم سري جديد'}<input name="pin" id="npin" inputmode="numeric" maxlength="6" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">غيّر الرقم السري</button></form>` +
     (self ? '' : `<button type="button" data-adm="${u.id}">${u.a ? 'ألغِ الإشراف' : 'اجعله مشرفًا'}</button><button type="button" class="danger" data-block="${u.id}">${u.x ? 'أعد تفعيل الحساب' : 'أوقف الحساب'}</button>`));
   onForm(async v => { const r = await call({ do: 'pin', user: u.id, pin: v.pin }); if (r.error) return r.error;
     box(`<h2>تغيّر الرقم السري</h2><p>الرقم الجديد لـ <b>${esc(u.n)}</b> هو <b>${ar(esc(v.pin))}</b>. أرسله له بنفسك، وتأكد أنه هو صاحب الحساب.</p>${wa(`السلام عليكم ${u.n}، رقمك السري الجديد في ختمة وصدقة: ${v.pin}\nيمكنك تغييره من حسابك بعد الدخول.\n${link()}`, 'أرسله له في الواتساب')}`); });
@@ -491,6 +496,8 @@ document.addEventListener('click', async e => {
   else if (d.deleted) { await act({ do: 'remove', id: d.deleted }, 'حُذف الاسم') && shutBox(); }
   else if (d.past) pastBox(state.done.find(c => c.id === d.past));
   else if (d.user) userBox(users.find(u => u.id === d.user));
+  else if (d.ok) { await act({ do: 'approve', user: d.ok, code: users.find(u => u.id === d.ok).code }, 'تمت الموافقة، ويظهر له الإشعار في الموقع') && usersBox(); }
+  else if (d.no) { await act({ do: 'reject', user: d.no }, 'رُفض الطلب') && usersBox(); }
   else if (d.adm) { await act({ do: 'admin', user: d.adm }) && usersBox(); }
   else if (d.block) { await act({ do: 'block', user: d.block }) && usersBox(); }
   else if (d.do === 'forgot') forgotBox($('fname') ? $('fname').value : '');

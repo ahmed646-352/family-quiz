@@ -90,7 +90,7 @@ function resetAdminPin() {
   db.commit();
   console.log('الرقم السري المؤقت لـ ' + a.n + ' هو 2580');
 }
-function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; u.q = 0; u.r = Date.now(); }
+function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; u.q = 0; u.r = Date.now(); delete u.np; delete u.ok; }
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
@@ -190,9 +190,15 @@ function handle_(db, q, now) {
     var fk = nameKey_(text_(q.name, 30)), fu = db.list('u:').filter(function (x) { return nameKey_(x.n) === fk && !x.x; })[0];
     if (!fu) fail_('لا يوجد حساب بهذا الاسم، اكتبه كما سجّلت به');
     // «asked»: جهاز صاحب الطلب يسأل هل غيّر المشرف الرقم بعد طلبه
-    if (q.do === 'asked') return { changed: (fu.r || 0) > Number(q.at) };
+    if (q.do === 'asked') {
+      var changed = (fu.r || 0) > Number(q.at);
+      return { changed: changed, chosen: changed && !!q.code && fu.ok === q.code, waiting: !!fu.np && fu.np.code === q.code };
+    }
+    // الرقم الجديد يبقى معلقًا حتى يوافق المشرف، والرمز يميّز هذا الطلب من غيره
+    var tmp = {}; setPin_(tmp, newPin_(q.pin));
+    fu.np = { s: tmp.s, h: tmp.h, code: String(100 + parseInt(rand_().slice(0, 6), 16) % 900) };
     fu.q = 1;
-    return { at: now };
+    return { at: now, code: fu.np.code };
   }
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
@@ -265,10 +271,18 @@ function handle_(db, q, now) {
       if (i > 0) { var o = c.o; c.o = qu[i - 1].o; qu[i - 1].o = o; }
       return {};
     case 'users':
-      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c, q: !!x.q }; }) };
+      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c, q: !!x.q, code: x.np ? x.np.code : '' }; }) };
     case 'pin':
       if (!t) fail_('القارئ غير موجود');
       setPin_(t, newPin_(q.pin)); t.t = t.id === u.id ? [th] : [];
+      return {};
+    case 'approve':
+      if (!t || !t.np || t.np.code !== q.code) fail_('تغيّر هذا الطلب أو أُلغي، افتح القائمة من جديد');
+      if (t.a) fail_('هذا حساب مشرف، اكتب له رقمًا جديدًا بنفسك وسلّمه له');
+      t.s = t.np.s; t.h = t.np.h; t.ok = t.np.code; t.f = 0; t.l = 0; t.q = 0; t.r = now; t.t = []; delete t.np;
+      return {};
+    case 'reject':
+      if (t) { t.q = 0; delete t.np; }
       return {};
     case 'admin':
       if (!t) fail_('القارئ غير موجود');
@@ -308,7 +322,7 @@ function enter_(db, q, now) {
       fail_('الرقم السري غير صحيح لهذا الاسم');
     }
     if (u.x) fail_('هذا الحساب موقوف، تواصل مع المشرف');
-    u.f = 0; u.q = 0;
+    u.f = 0; u.q = 0; delete u.np;
   }
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);

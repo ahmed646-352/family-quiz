@@ -122,15 +122,7 @@ function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p);
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
-function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active' && c.id !== QURAN; }); } // الصدقات الجارية
-/** ختمة «القرآن الكريم»: للقراءة فقط، مفتوحة دائمًا ورابطها ثابت، وتبدأ من جديد كلما اكتملت. */
-var QURAN = 'quran';
-function quran_(db, now) {
-  if (db.rows['c:' + QURAN]) return;
-  var c = { id: QURAN, st: 'queue', o: 0, n: 'القرآن الكريم', g: 'k', k: 30, goal: 0 };
-  start_(c, now);
-  db.rows['c:' + QURAN] = c;
-}
+function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active'; }); }
 function startNext_(db, now) {
   var c = people_(db).filter(function (c) { return c.st === 'queue'; })[0];
   if (c) start_(c, now);
@@ -173,10 +165,9 @@ function anniversaries_(db, now) {
 }
 
 function fields_(c, q, now) {
-  var fixed = c.id === QURAN;
-  c.n = fixed ? c.n : text_(q.name, 60);
+  c.n = text_(q.name, 60);
   if (c.n.length < 2) fail_('اكتب الاسم');
-  c.g = fixed ? 'k' : ['m', 'f', 'n', 'k'].indexOf(q.g) < 0 ? 'm' : q.g; // k: ختمة عامة بلا صدقة عن أحد
+  c.g = ['m', 'f', 'n', 'k'].indexOf(q.g) < 0 ? 'm' : q.g; // k: ختمة عامة بلا صدقة عن أحد
   if (c.st !== 'active' && q.k) c.k = Number(q.k) === 60 ? 60 : 30;
   if (q.days !== undefined) c.d = Math.min(365, Math.max(0, Math.round(Number(digits_(q.days))) || 0));
   if (q.due !== undefined) { var t = Number(q.due) || 0; c.due = t > c.b && t < now + 3 * 365 * DAY ? t : 0; }
@@ -210,7 +201,7 @@ function publicState_(db) {
     return act;
   };
   return {
-    actives: [db.rows['c:' + QURAN]].concat(actives_(db)).map(full),
+    actives: actives_(db).map(full),
     forgot: db.list('u:').filter(function (u) { return u.q; }).length,
     asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
@@ -220,8 +211,10 @@ function publicState_(db) {
   };
 }
 
+/** read: موضع القارئ في مصحفه الخاص [الآية (السورة×1000+الآية)، هل هي علامة وضعها، الوقت، ختماته]. */
+function me_(u) { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v, read: u.rd || null }; }
+
 function handle_(db, q, now) {
-  quran_(db, now);
   anniversaries_(db, now);
   if (q.do === 'state') return {};
   if (q.do === 'enter') return enter_(db, q, now);
@@ -243,12 +236,19 @@ function handle_(db, q, now) {
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
   if (!u || !th || u.t.indexOf(th) < 0 || u.x) fail_('سجّل دخولك من جديد', 'auth');
-  var me = function () { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v }; };
+  var me = function () { return me_(u); };
 
   if (q.do === 'me') return { me: me() };
   if (q.do === 'out') { u.t = u.t.filter(function (t) { return t !== th; }); return {}; }
   if (['take', 'save', 'done', 'leave', 'free'].indexOf(q.do) >= 0) return juz_(db, q, now, u, me);
 
+  if (q.do === 'read') {
+    var k = Math.round(Number(q.k)), at = Math.min(now, Math.round(Number(q.t)) || 0);
+    if (!(k >= 1001 && k <= 114006)) fail_('الموضع غير صحيح', 'bad');
+    // الأحدث يغلب، فلا يعيد جهاز قديم موضعًا سابقًا
+    if (!u.rd || at > u.rd[2]) u.rd = [k, q.m ? 1 : 0, at, Math.min(9999, Math.max(u.rd ? u.rd[3] : 0, Math.round(Number(q.n)) || 0))];
+    return { me: me() };
+  }
   if (q.do === 'mypin') { setPin_(u, newPin_(q.pin)); u.t = [th]; return {}; }
   if (q.do === 'hide') { u.v = q.hide ? 1 : 0; return { me: me() }; }
   if (q.do === 'tally') {
@@ -302,7 +302,7 @@ function handle_(db, q, now) {
       startNow_(db, c, now);
       return {};
     case 'remove':
-      if (!c || c.st === 'done' || c.id === QURAN) fail_('لا يمكن حذف هذه الختمة');
+      if (!c || c.st === 'done') fail_('لا يمكن حذف هذا الاسم');
       if (c.st === 'active' && c.j.some(function (x) { return x[0] !== FREE || x[5].length; })) fail_('بدأت القراءة في هذه الختمة، فلا تُحذف');
       delete db.rows['c:' + q.id]; delete db.rows['t:' + q.id];
       startIfIdle_(db, now);
@@ -367,7 +367,7 @@ function enter_(db, q, now) {
   }
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);
-  return { token: token, me: { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v } };
+  return { token: token, me: me_(u) };
 }
 
 /** الجزء المتروك يحتفظ بموضع التوقف ليكمله غيره. */
@@ -419,19 +419,10 @@ function juz_(db, q, now, u, me) {
   c.st = 'done'; c.e = now; c.r = [];
   c.j.forEach(function (y) { y[5].forEach(function (id) { if (c.r.indexOf(id) < 0) c.r.push(id); }); });
   delete c.j;
-  var again = c.id === QURAN;
-  if (again) { // تُحفظ المكتملة برقم جديد، ويبقى الرابط الثابت للختمة التالية
-    delete db.rows['c:' + QURAN];
-    c.id = rand_().slice(0, 8); c.o = nextOrder_(db);
-    db.rows['c:' + c.id] = c;
-    if (db.rows['t:' + QURAN]) { db.rows['t:' + c.id] = db.rows['t:' + QURAN]; delete db.rows['t:' + QURAN]; }
-    quran_(db, now);
-    db.rows['c:' + QURAN].goal = c.goal; if (c.sq) db.rows['c:' + QURAN].sq = c.sq;
-  }
   // الأقدم يُحذف حفاظًا على مساحة التخزين، إلا من له ذكرى سنوية
   people_(db).filter(function (y) { return y.st === 'done' && !y.dd; }).sort(function (m, n) { return n.e - m.e; }).slice(KEEP_DONE)
     .forEach(function (y) { delete db.rows['c:' + y.id]; delete db.rows['t:' + y.id]; });
-  var next = again ? db.rows['c:' + QURAN] : startNext_(db, now);
+  var next = startNext_(db, now);
   mail_('اكتملت ختمة ' + c.n, 'اكتملت بحمد الله ختمة القرآن: ' + c.n + '.' + (next ? '\nوبدأت ختمة ' + next.n + '.' : ''));
   return { me: me(), closed: c.id, started: next ? next.id : '' };
 }

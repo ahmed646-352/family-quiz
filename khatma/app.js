@@ -67,6 +67,20 @@ function addPlaces() {
     if (x && x.s === 1 && x.u === u && (me.admin || u === me.uid)) Object.assign(x, { p, a, t });
   }
 }
+/** أسماء من أخفوا أسماءهم: للمشرف وحده، وفي الذاكرة فقط فلا تُحفظ في الجهاز. */
+let names = {}, asking = false;
+const HID = 'فاعل خير';
+const real = x => me && me.admin && x.n === HID && names[x.u] || '';
+async function findNames() {
+  if (!me || !me.admin || asking || !state) return;
+  if (!state.actives.some(c => c.j.some(x => x.s && x.n === HID && !(x.u in names)))) return;
+  asking = true;
+  const r = await call({ do: 'users' });
+  asking = false;
+  if (r.users && me && me.admin) { names = Object.fromEntries(r.users.map(u => [u.id, u.n])); for (const c of state.actives) for (const x of c.j) if (x.u && !(x.u in names)) names[x.u] = ''; draw(); }
+}
+/** بعد الخروج لا تبقى مواضع القرّاء ظاهرة على الجهاز. */
+function hidePlaces() { if (state) for (const c of state.actives) for (const x of c.j) if (x.s === 1) Object.assign(x, { p: 0, a: '', t: 0 }); }
 async function call(req) {
   const body = { ...req };
   if (me && !['state', 'enter', 'forgot', 'asked'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
@@ -78,7 +92,7 @@ async function call(req) {
   if (r.places) at = r.places;
   if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; if (LIVE) keep('last', state); addPlaces(); choose(r.closed ? null : old); draw(); }
   if (r.me && me && r.me.uid === me.uid) { Object.assign(me, r.me); keep('me', me); syncQ(r.me.read); draw(); }
-  if (r.code === 'auth') { me = null; at = null; keep('me', null); draw(); }
+  if (r.code === 'auth') { me = null; at = null; names = {}; hidePlaces(); keep('me', null); draw(); }
   return r;
 }
 /** أمر من زر: يمنع الضغط المكرر ويعرض الخطأ. */
@@ -140,6 +154,7 @@ async function lateDo([what, id, j]) {
   await act({ do: 'save', id, j, p: x.p, a: x.a }, 'أبقيناه معك، أعانك الله');
 }
 function draw() {
+  findNames();
   if (!state) return;
   const a = state.active, admin = me && me.admin;
   $('tabs').hidden = state.actives.length < 2;
@@ -181,7 +196,7 @@ function draw() {
   const now = J.filter(x => x.s === 1 && !(me && x.u === me.uid)), left = J.filter(x => x.s === 0 && x.p > first(x.i));
   $('now').hidden = !now.length && !left.length;
   $('now').innerHTML = `<h2>${admin ? 'أين توقف القرّاء' : 'من يقرأ معنا'}</h2>${admin ? '<p class="soft">الصفحة والوقت تراهما أنت وصاحب الجزء فقط.</p>' : ''}<ul>` +
-    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(x.n)}</b>${x.p ? `<small>${stop(x)}</small>` : ''}</div><div>${juzNo(x.i + 1)}${x.t ? `<small>${ago(x.t)}${lateFor(a, x) ? '، متأخر' : ''}</small>` : ''}</div></li>`).join('') +
+    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(real(x) || x.n)}</b>${real(x) ? `<small>يظهر للناس: ${HID}</small>` : ''}${x.p ? `<small>${stop(x)}</small>` : ''}</div><div>${juzNo(x.i + 1)}${x.t ? `<small>${ago(x.t)}${lateFor(a, x) ? '، متأخر' : ''}</small>` : ''}</div></li>`).join('') +
     left.map(x => `<li><div><b>${juzNo(x.i + 1)} ينتظر من يكمله</b><small>من ${stop(x)}</small></div><button data-juz="${x.i + 1}">أكمله</button></li>`).join('') + '</ul>';
 
   $('extra').hidden = !a;
@@ -225,7 +240,7 @@ function enterForm(create, name = '') {
   box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
     <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
-    ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label>' : ''}
+    ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير» (المشرف فقط يرى اسمي)</label>' : ''}
     <p class="err" role="alert"></p><button class="main">${create ? 'سجّلني' : 'دخول'}</button></form>${create ? '' : '<button type="button" data-do="forgot">نسيت الرقم السري</button>'}<button type="button" data-do="enter">رجوع</button>`);
   onForm(async v => {
     const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });
@@ -275,11 +290,12 @@ function juzBox(n) {
   const a = state.active, x = a && a.j[n - 1], i = n - 1;
   if (!x) return;
   const mine = me && x.u === me.uid, head = `<h2>${juzNo(n)}</h2><p class="soft">من صفحة ${ar(first(i))} إلى ${ar(last(i))}</p>`;
+  const secret = real(x) ? `<p class="soft">أخفى اسمه، فيظهر للناس «${HID}». لا يرى اسمه إلا المشرف.</p>` : '';
   const team = x.c.length ? `<p>قرأ فيه: ${x.c.map(esc).join('، ')}</p>` : '';
   const adm = me && me.admin && (x.s === 2 || x.s === 1 && !mine)
     ? `<button type="button" class="danger" data-free="${n}">${x.s === 2 ? 'أعد فتحه (للمشرف)' : 'حرّره لقارئ آخر (للمشرف)'}</button>` : '';
-  if (x.s === 2) return box(`${head}<p>اكتمل بقراءة <b>${esc(x.n)}</b>، ${ago(x.t)}.</p>${team}${adm}`);
-  if (x.s === 1 && !mine) return box(`${head}<p>يقرؤه <b>${esc(x.n)}</b>${x.p ? `، ووقف عند ${stop(x)}، ${ago(x.t)}` : ''}.</p>${team}${adm}`);
+  if (x.s === 2) return box(`${head}<p>اكتمل بقراءة <b>${esc(real(x) || x.n)}</b>، ${ago(x.t)}.</p>${secret}${team}${adm}`);
+  if (x.s === 1 && !mine) return box(`${head}<p>يقرؤه <b>${esc(real(x) || x.n)}</b>${x.p ? `، ووقف عند ${stop(x)}، ${ago(x.t)}` : ''}.</p>${secret}${team}${adm}`);
   if (x.s === 0 || mine) fetchJuz(half() ? Math.ceil(n / 2) : n); // يُجهَّز أثناء قراءة النافذة
   if (x.s === 0) return box(`${head}<p>${x.p > first(i) ? `قُرئ بعضه، وتكمله من ${stop(x)}.` : 'متاح للقراءة.'}</p>${team}<button type="button" class="main" data-take="${n}">احجزه وابدأ القراءة</button><button type="button" data-take="${n}" data-paper="1">احجزه، وأقرأ من مصحفي</button>`);
   let o = ''; for (let p = first(i); p <= last(i); p++) o += `<option value="${p}"${p === x.p ? ' selected' : ''}>صفحة ${ar(p)}</option>`;
@@ -939,7 +955,7 @@ document.addEventListener('click', async e => {
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');
   else if (d.do === 'users') usersBox();
-  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); keep('zikr', null); keep('beadAll', null); draw(); shutBox(); }
+  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; names = {}; hidePlaces(); keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); keep('zikr', null); keep('beadAll', null); draw(); shutBox(); }
   else if (d.do === 'copy') { try { await navigator.clipboard.writeText(shareText()); toast('نُسخت الدعوة'); } catch { toast('تعذّر النسخ، استخدم زر الواتساب'); } }
   else if (d.do === 'any') {
     const J = state.active.j, i = J.findIndex((x, i) => x.s === 0 && x.p > first(i)), k = i >= 0 ? i : J.findIndex(x => x.s === 0);

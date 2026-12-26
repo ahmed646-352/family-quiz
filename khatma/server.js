@@ -4,8 +4,16 @@
  */
 var FIRST = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 var LAST = [21,41,62,81,101,121,141,161,181,201,221,241,261,281,301,321,341,361,381,401,421,441,461,481,502,521,541,561,581,604];
+// حدود الأحزاب الستين، لمن يختار تقسيم الختمة إلى أحزاب
+var HFIRST = [1,11,22,32,42,51,62,72,82,92,102,112,121,132,142,151,162,173,182,192,201,212,222,231,242,252,262,272,282,292,302,312,322,332,342,352,362,371,382,392,402,413,422,431,442,451,462,472,482,491,502,513,522,531,542,553,562,572,582,591];
+var HLAST = [11,21,31,41,51,62,72,81,92,101,112,121,131,141,150,161,172,181,192,201,211,221,231,241,251,261,272,281,292,301,312,321,331,341,351,361,371,381,391,401,413,421,431,441,451,461,471,481,491,502,513,521,531,541,552,561,571,581,591,604];
+var SURAHS_QUICK = ['36', '67', '112'];
+var PHRASES = ['أستغفر الله', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها', 'سبحان الله وبحمده', 'لا إله إلا الله', 'اللهم صلِّ على محمد'];
 var FREE = 0, READING = 1, DONE = 2;
-var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150;
+var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, KEEP_DONE = 100, DAY = 86400000;
+
+function firstPage_(c, i) { return (c.k === 60 ? HFIRST : FIRST)[i]; }
+function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
 
 function doGet() { return reply_({ ok: true, app: 'khatma' }); }
 
@@ -70,56 +78,140 @@ function pin_(v) { var p = digits_(v); if (!/^\d{4,6}$/.test(p)) fail_('الرق
 function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; }
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
+function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
 function active_(db) { return people_(db).filter(function (c) { return c.st === 'active'; })[0] || null; }
 function startNext_(db, now) {
   if (active_(db)) return;
   var c = people_(db).filter(function (c) { return c.st === 'queue'; })[0];
   if (!c) return;
   c.st = 'active'; c.b = now; c.j = [];
-  for (var i = 0; i < 30; i++) c.j.push([FREE, '', 0, '', 0, []]); // حالة، قارئ، صفحة، آية، وقت، المشاركون
+  if (c.d && !c.due) c.due = now + c.d * DAY;
+  for (var i = 0; i < (c.k || 30); i++) c.j.push([FREE, '', 0, '', 0, []]); // حالة، قارئ، صفحة، آية، وقت، المشاركون
+}
+
+/** عدّاد السور والتسبيح لكل ختمة في سجل مستقل. */
+function tally_(db, id) { return db.rows['t:' + id] || { z: 0, s: {} }; }
+
+/** في ذكرى الوفاة كل سنة تُضاف ختمة جديدة في مقدمة الانتظار، ولا تقطع الختمة الجارية. */
+function yearOf_(now) { return new Date(now + 4 * 3600000).getUTCFullYear(); } // بتوقيت عُمان
+function anniversary_(dd, y) { var p = dd.split('-'); return Date.UTC(y, p[1] - 1, p[2]) - 4 * 3600000; }
+function markYear_(c, now) {
+  var y = yearOf_(now);
+  c.ay = Math.max(Number(c.dd.slice(0, 4)), anniversary_(c.dd, y) <= now ? y : y - 1);
+}
+function anniversaries_(db, now) {
+  var y = yearOf_(now), all = people_(db);
+  all.forEach(function (c) {
+    if (!c.dd || c.st === 'ask' || c.ay >= y || anniversary_(c.dd, y) > now) return;
+    c.ay = y;
+    if (c.st !== 'done') return; // ختمته جارية أو قادمة أصلًا
+    var id = rand_().slice(0, 8), n = { id: id, st: 'queue', o: Math.min.apply(null, all.map(function (x) { return x.o; })) - 1, yr: 1 };
+    ['n', 'g', 'k', 'd', 'goal', 'ph', 'dd', 'ay'].forEach(function (f) { if (c[f] !== undefined) n[f] = c[f]; });
+    db.rows['c:' + id] = n;
+    delete c.dd; delete c.ay; // انتقل الموعد إلى الختمة الجديدة
+  });
+  startNext_(db, now);
+}
+
+function fields_(c, q, now) {
+  c.n = text_(q.name, 60);
+  if (c.n.length < 2) fail_('اكتب الاسم');
+  c.g = ['m', 'f', 'n'].indexOf(q.g) < 0 ? 'm' : q.g;
+  if (c.st !== 'active' && q.k) c.k = Number(q.k) === 60 ? 60 : 30;
+  if (q.days !== undefined) c.d = Math.min(365, Math.max(0, Math.round(Number(digits_(q.days))) || 0));
+  if (q.due !== undefined) { var t = Number(q.due) || 0; c.due = t > c.b && t < now + 3 * 365 * DAY ? t : 0; }
+  if (q.goal !== undefined) c.goal = Math.min(10000000, Math.max(0, Math.round(Number(digits_(q.goal))) || 0));
+  if (PHRASES.indexOf(q.ph) >= 0) c.ph = q.ph;
+  if (q.dd !== undefined && q.dd !== (c.dd || '')) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.dd)) {
+      if (!(Date.parse(q.dd) <= now + DAY)) fail_('تاريخ الوفاة غير صحيح');
+      c.dd = q.dd; markYear_(c, now);
+    } else { delete c.dd; delete c.ay; }
+  }
 }
 
 function publicState_(db) {
-  var who = function (id) { var u = db.rows['u:' + id]; return u ? u.n : 'قارئ'; };
-  var a = active_(db), all = people_(db), brief = function (c) { return { id: c.id, n: c.n, g: c.g }; };
+  var who = function (id) { var u = db.rows['u:' + id]; return !u ? 'قارئ' : u.v ? 'فاعل خير' : u.n; };
+  var team = function (ids) { return ids.map(who).filter(function (n, i, l) { return l.indexOf(n) === i; }); };
+  var a = active_(db), all = people_(db), brief = function (c) {
+    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, ph: c.ph || PHRASES[0], dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
+  };
+  var act = a && brief(a);
+  if (a) {
+    act.b = a.b;
+    act.j = a.j.map(function (x) {
+      return { s: x[0], u: x[1], n: x[1] ? who(x[1]) : '', p: x[2], a: x[3], t: x[4], c: team(x[5]) };
+    });
+  }
   return {
-    active: a && { id: a.id, n: a.n, g: a.g, b: a.b, j: a.j.map(function (x) {
-      return { s: x[0], u: x[1], n: x[1] ? who(x[1]) : '', p: x[2], a: x[3], t: x[4], c: x[5].map(who) };
-    }) },
+    active: act,
+    asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
     done: all.filter(function (c) { return c.st === 'done'; }).sort(function (x, y) { return y.e - x.e; }).slice(0, 60).map(function (c) {
-      var b = brief(c); b.b = c.b; b.e = c.e; b.r = c.r.map(who); return b;
+      var b = brief(c); b.b = c.b; b.e = c.e; b.r = team(c.r); return b;
     })
   };
 }
 
 function handle_(db, q, now) {
+  anniversaries_(db, now);
   if (q.do === 'state') return {};
   if (q.do === 'enter') return enter_(db, q, now);
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
   if (!u || !th || u.t.indexOf(th) < 0 || u.x) fail_('سجّل دخولك من جديد', 'auth');
-  var me = function () { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c }; };
+  var me = function () { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v }; };
 
   if (q.do === 'me') return { me: me() };
   if (q.do === 'out') { u.t = u.t.filter(function (t) { return t !== th; }); return {}; }
   if (['take', 'save', 'done', 'leave', 'free'].indexOf(q.do) >= 0) return juz_(db, q, now, u, me);
 
+  if (q.do === 'hide') { u.v = q.hide ? 1 : 0; return { me: me() }; }
+  if (q.do === 'tally') {
+    var tc = db.rows['c:' + q.id], n = Math.round(Number(q.n)), key = String(q.k);
+    if (!tc || !(n > 0) || (key !== 'z' && SURAHS_QUICK.indexOf(key) < 0)) fail_('طلب غير صالح', 'bad');
+    n = Math.min(n, 1000);
+    var tl = db.rows['t:' + q.id] = tally_(db, q.id);
+    if (key === 'z') tl.z += n; else tl.s[key] = (tl.s[key] || 0) + n;
+    return {};
+  }
+  if (q.do === 'suggest') {
+    var open = people_(db).filter(function (x) { return x.st !== 'done'; });
+    if (open.length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
+    if (open.filter(function (x) { return x.st === 'ask' && x.by === u.id; }).length >= 3) fail_('لديك ٣ اقتراحات تنتظر المشرف');
+    var s = { id: rand_().slice(0, 8), st: 'ask', o: nextOrder_(db), by: u.id };
+    fields_(s, { name: q.name, g: q.g }, now);
+    db.rows['c:' + s.id] = s;
+    return {};
+  }
+
   if (!u.a) fail_('هذه الخطوة للمشرف فقط');
   var c = db.rows['c:' + q.id], t = db.rows['u:' + q.user];
   switch (q.do) {
-    case 'add': case 'rename':
-      var n = text_(q.name, 60), g = ['m', 'f', 'n'].indexOf(q.g) < 0 ? 'm' : q.g;
-      if (n.length < 2) fail_('اكتب الاسم');
-      if (q.do === 'rename') { if (!c) fail_('الاسم غير موجود'); c.n = n; c.g = g; return {}; }
-      var all = people_(db);
-      if (all.length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
-      var id = rand_().slice(0, 8);
-      db.rows['c:' + id] = { id: id, n: n, g: g, st: 'queue', o: all.length ? all[all.length - 1].o + 1 : 1 };
+    case 'add':
+      if (people_(db).filter(function (x) { return x.st !== 'done'; }).length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
+      var a1 = { id: rand_().slice(0, 8), st: 'queue', o: nextOrder_(db) };
+      fields_(a1, q, now);
+      db.rows['c:' + a1.id] = a1;
+      startNext_(db, now);
+      return {};
+    case 'rename':
+      if (!c || c.st === 'done') fail_('الاسم غير موجود');
+      fields_(c, q, now);
+      return {};
+    case 'asks':
+      return { asks: people_(db).filter(function (x) { return x.st === 'ask'; }).map(function (x) {
+        var by = db.rows['u:' + x.by];
+        return { id: x.id, n: x.n, g: x.g, by: by ? by.n : '' };
+      }) };
+    case 'accept':
+      if (!c || c.st !== 'ask') fail_('الاقتراح غير موجود');
+      fields_(c, q, now);
+      c.st = 'queue'; c.o = nextOrder_(db);
       startNext_(db, now);
       return {};
     case 'remove':
-      if (!c || c.st !== 'queue') fail_('يُحذف من قائمة الانتظار فقط');
+      if (!c || (c.st !== 'queue' && c.st !== 'ask')) fail_('يُحذف من قائمة الانتظار فقط');
       delete db.rows['c:' + q.id];
       return {};
     case 'up':
@@ -127,7 +219,7 @@ function handle_(db, q, now) {
       if (i > 0) { var o = c.o; c.o = qu[i - 1].o; qu[i - 1].o = o; }
       return {};
     case 'users':
-      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, c: x.c }; }) };
+      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c }; }) };
     case 'pin':
       if (!t) fail_('القارئ غير موجود');
       setPin_(t, pin_(q.pin)); t.t = t.id === u.id ? [th] : [];
@@ -156,7 +248,7 @@ function enter_(db, q, now) {
     if (!q.create) return { fresh: true };
     if (users.length >= MAX_USERS) fail_('اكتمل عدد القرّاء، تواصل مع المشرف');
     var first = !users.some(function (x) { return x.a; });
-    u = { id: rand_().slice(0, 8), n: name, t: [], c: 0, a: first ? 1 : 0, x: 0 };
+    u = { id: rand_().slice(0, 8), n: name, t: [], c: 0, a: first ? 1 : 0, x: 0, v: q.hide ? 1 : 0 };
     setPin_(u, p);
     db.rows['u:' + u.id] = u;
   } else {
@@ -172,7 +264,7 @@ function enter_(db, q, now) {
   }
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);
-  return { token: token, me: { uid: u.id, name: u.n, admin: !!u.a, count: u.c } };
+  return { token: token, me: { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v } };
 }
 
 /** الجزء المتروك يحتفظ بموضع التوقف ليكمله غيره. */
@@ -182,7 +274,7 @@ function juz_(db, q, now, u, me) {
   var c = active_(db), i = Number(q.j) - 1;
   if (!c || c.id !== q.id) fail_('أُغلقت هذه الختمة، وانتقلنا إلى التي بعدها', 'moved');
   var x = c.j[i];
-  if (!x) fail_('رقم الجزء غير صحيح');
+  if (!x) fail_('الرقم غير صحيح');
 
   if (q.do === 'take') {
     if (x[0] === READING && x[1] === u.id) return {};
@@ -190,15 +282,15 @@ function juz_(db, q, now, u, me) {
     var mine = c.j.filter(function (y) { return y[0] === READING && y[1] === u.id; }).length;
     if (mine >= MAX_ACTIVE) fail_('معك ' + MAX_ACTIVE + ' أجزاء، أتمّ أحدها أولًا');
     x[0] = READING; x[1] = u.id; x[4] = now;
-    if (!x[2]) x[2] = FIRST[i];
+    if (!x[2]) x[2] = firstPage_(c, i);
     return {};
   }
   if (q.do === 'free') {
     if (!u.a) fail_('هذه الخطوة للمشرف فقط');
     if (x[0] === DONE) {
       var r = db.rows['u:' + x[1]];
-      if (r && r.c) r.c--;
-      x[2] = FIRST[i]; x[3] = ''; x[5] = [];
+      if (r) r.c = Math.max(0, r.c - 30 / c.j.length);
+      x[2] = firstPage_(c, i); x[3] = ''; x[5] = [];
     }
     release_(x, now);
     return {};
@@ -207,23 +299,26 @@ function juz_(db, q, now, u, me) {
   if (q.do === 'save' || q.do === 'leave') {
     var p = Math.round(Number(q.p));
     if (p) {
-      if (p < FIRST[i] || p > LAST[i]) fail_('الصفحة خارج هذا الجزء');
+      if (p < firstPage_(c, i) || p > lastPage_(c, i)) fail_('الصفحة خارج هذا الجزء');
       var moved = p !== x[2] || !!q.a;
       x[2] = p; x[3] = /^\d{1,3}:\d{1,3}$/.test(q.a) ? q.a : ''; x[4] = now;
-      if (moved && x[5].indexOf(u.id) < 0 && x[5].length < 20) x[5].push(u.id);
+      if (moved && x[5].indexOf(u.id) < 0 && x[5].length < 6) x[5].push(u.id);
     }
     if (q.do === 'leave') release_(x, now);
     return {};
   }
   // done
-  x[0] = DONE; x[2] = LAST[i]; x[3] = ''; x[4] = now;
-  if (x[5].indexOf(u.id) < 0) x[5].push(u.id);
-  u.c++;
+  x[0] = DONE; x[2] = lastPage_(c, i); x[3] = ''; x[4] = now;
+  if (x[5].indexOf(u.id) < 0) { x[5] = x[5].slice(0, 5); x[5].push(u.id); }
+  u.c += 30 / c.j.length; // الحزب نصف جزء
   if (!c.j.every(function (y) { return y[0] === DONE; })) return { me: me() };
-  // اكتملت الأجزاء الثلاثون: أغلق الختمة وانتقل إلى الاسم التالي
+  // اكتملت كل الأجزاء: أغلق الختمة وانتقل إلى الاسم التالي
   c.st = 'done'; c.e = now; c.r = [];
   c.j.forEach(function (y) { y[5].forEach(function (id) { if (c.r.indexOf(id) < 0) c.r.push(id); }); });
   delete c.j;
+  // الأقدم يُحذف حفاظًا على مساحة التخزين، إلا من له ذكرى سنوية
+  people_(db).filter(function (y) { return y.st === 'done' && !y.dd; }).sort(function (m, n) { return n.e - m.e; }).slice(KEEP_DONE)
+    .forEach(function (y) { delete db.rows['c:' + y.id]; delete db.rows['t:' + y.id]; });
   startNext_(db, now);
   return { me: me(), closed: c.id };
 }

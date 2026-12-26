@@ -76,7 +76,7 @@ async function call(req) {
     catch { r = { error: 'لا يوجد اتصال، حاول مرة أخرى', offline: true }; }
   } else r = demoCall(body);
   if (r.places) at = r.places;
-  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; addPlaces(); choose(r.closed ? null : old); draw(); }
+  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; if (LIVE) keep('last', state); addPlaces(); choose(r.closed ? null : old); draw(); }
   if (r.me && me && r.me.uid === me.uid) { Object.assign(me, r.me); keep('me', me); syncQ(r.me.read); draw(); }
   if (r.code === 'auth') { me = null; at = null; keep('me', null); draw(); }
   return r;
@@ -674,10 +674,11 @@ const qSpot = () => Q && (Q.k > 1001 || Q.m) ? `وقفت عند ${qWhere(Q)}` : 
 const qButtons = () => `<div class="row"><button type="button" data-do="toc">الفهرس</button><button type="button" data-do="shareQ">انشر الرابط</button>`;
 const qStart = () => Q && (Q.k > 1001 || Q.m) ? 'أكمل القراءة' : 'ابدأ القراءة';
 const qDone = () => Q && Q.n ? `<p>ختمت القرآن ${times(Q.n)}</p>` : '';
+let noNet = false;
 /** الختمة الجارية تأخذ القوس. وبلا ختمة يأخذه المصحف. */
 function drawCard() {
   const el = $('quran');
-  el.hidden = !!(state && state.active);
+  el.hidden = state ? !!state.active : !noNet; // قبل وصول الرد لا نعرف هل توجد ختمة، فلا نعرض المصحف مكانها
   el.innerHTML = el.hidden ? '' : `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${qStart()}</button><p>${qSpot()}</p>${qDone()}
     ${qButtons()}<button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
@@ -942,11 +943,19 @@ document.addEventListener('click', async e => {
 
 /* ---------- البداية ---------- */
 const typing = () => $('dlg').open || !$('reader').hidden;
-async function refresh() { checkAsked(); const r = await call({ do: me && me.admin ? 'me' : 'state' }); if (r.error && !state) $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; }
+async function refresh() { checkAsked(); const r = await call({ do: me && me.admin ? 'me' : 'state' }); if (r.error && !state) { noNet = true; drawCard(); $('sum').className = ''; $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; } }
 (async () => {
   if (location.hash === '#read') history.replaceState(null, '', location.pathname + location.search);
   if (!LIVE) { $('demo').hidden = false; seedDemo(); }
-  notice(); drawCard();
+  notice();
+  // آخر حالة معروفة تظهر فورًا، ثم يحدّثها رد الخادم
+  const last = LIVE && load('last', null);
+  if (last && last.actives && (!pick || last.actives.some(c => c.id === pick))) { const want = pick; state = last; choose(null); draw(); pick = want; }
+  else {
+    $('whoN').textContent = me ? me.name : 'دخول';
+    $('sum').className = 'arch';
+    $('sum').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><p style="min-height:170px">جارٍ التحميل…</p></div>`;
+  }
   if (asksQuran) openQuran(); else loadIndex();
   await refresh();
   if (asksZikr && state) zikrBox();

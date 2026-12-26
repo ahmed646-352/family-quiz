@@ -165,7 +165,7 @@ function enterBox(then) {
 }
 /** التسجيل منفصل عن الدخول، حتى لا يدخل من تشابه اسمه ورقمه على حساب غيره. */
 function enterForm(create, name = '') {
-  box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
+  box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا غير سهل (ليس مثل ١٢٣٤)، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
     <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
     ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label>' : ''}

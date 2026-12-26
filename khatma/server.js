@@ -76,6 +76,13 @@ function nameKey_(n) {
   return n.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s/g, '').toLowerCase();
 }
 function pin_(v) { var p = digits_(v); if (!/^\d{4,6}$/.test(p)) fail_('الرقم السري من ٤ إلى ٦ أرقام'); return p; }
+/** عند اختيار رقم جديد فقط: يرفض المتسلسل (1234، 9876) والمكرر (0000، 1212). */
+function newPin_(v) {
+  var p = pin_(v);
+  var easy = '01234567890'.indexOf(p) >= 0 || '09876543210'.indexOf(p) >= 0 || /^(\d)\1+$/.test(p) || /^(\d\d)\1+$/.test(p) || /^(\d\d\d)\1$/.test(p);
+  if (easy) fail_('هذا الرقم سهل التخمين، اختر رقمًا آخر');
+  return p;
+}
 function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; }
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
@@ -244,7 +251,7 @@ function handle_(db, q, now) {
       return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c }; }) };
     case 'pin':
       if (!t) fail_('القارئ غير موجود');
-      setPin_(t, pin_(q.pin)); t.t = t.id === u.id ? [th] : [];
+      setPin_(t, newPin_(q.pin)); t.t = t.id === u.id ? [th] : [];
       return {};
     case 'admin':
       if (!t) fail_('القارئ غير موجود');
@@ -269,6 +276,7 @@ function enter_(db, q, now) {
   var users = db.list('u:'), u = users.filter(function (x) { return nameKey_(x.n) === key; })[0];
   if (!u) {
     if (!q.create) return { fresh: true };
+    newPin_(q.pin);
     if (users.length >= MAX_USERS) fail_('اكتمل عدد القرّاء، تواصل مع المشرف');
     var first = !users.some(function (x) { return x.a; });
     u = { id: rand_().slice(0, 8), n: name, t: [], c: 0, a: first ? 1 : 0, x: 0, v: q.hide ? 1 : 0 };

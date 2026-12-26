@@ -20,7 +20,7 @@ function demoCall(req) { return JSON.parse(doPost({ postData: { contents: JSON.s
 function seedDemo() {
   if (Object.keys(demoMem).length) return;
   const names = ['أبو سالم', 'أم خالد', 'مريم', 'عبدالرحمن', 'نورة', 'يوسف'];
-  const T = names.map(n => demoCall({ do: 'enter', name: n, pin: '1234', create: true }));
+  const T = names.map(n => demoCall({ do: 'enter', name: n, pin: '7391', create: true }));
   const as = (i, o) => demoCall({ uid: T[i].me.uid, token: T[i].token, ...o });
   as(0, { do: 'add', name: 'محمد بن سالم', g: 'm', days: 6, goal: 5000, sq: [['سبحان الله', 10], ['الحمد لله', 10], ['أستغفر الله', 10], ['اللهم اغفر له وارحمه', 10]] });
   as(0, { do: 'add', name: 'فاطمة بنت علي', g: 'f', k: 60, days: 10, now: '1' });

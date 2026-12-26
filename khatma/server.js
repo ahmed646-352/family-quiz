@@ -90,7 +90,7 @@ function resetAdminPin() {
   db.commit();
   console.log('الرقم السري المؤقت لـ ' + a.n + ' هو 2580');
 }
-function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; u.q = 0; }
+function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; u.q = 0; u.r = Date.now(); }
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
@@ -186,11 +186,13 @@ function handle_(db, q, now) {
   anniversaries_(db, now);
   if (q.do === 'state') return {};
   if (q.do === 'enter') return enter_(db, q, now);
-  if (q.do === 'forgot') {
+  if (q.do === 'forgot' || q.do === 'asked') {
     var fk = nameKey_(text_(q.name, 30)), fu = db.list('u:').filter(function (x) { return nameKey_(x.n) === fk && !x.x; })[0];
     if (!fu) fail_('لا يوجد حساب بهذا الاسم، اكتبه كما سجّلت به');
+    // «asked»: جهاز صاحب الطلب يسأل هل غيّر المشرف الرقم بعد طلبه
+    if (q.do === 'asked') return { changed: (fu.r || 0) > Number(q.at) };
     fu.q = 1;
-    return {};
+    return { at: now };
   }
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));

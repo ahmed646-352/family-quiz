@@ -57,7 +57,7 @@ const link = c => location.href.split(/[?#]/)[0] + (c && LIVE ? '?k=' + c.id : '
 /* ---------- الاتصال ---------- */
 async function call(req) {
   const body = { ...req };
-  if (me && !['state', 'enter'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
+  if (me && !['state', 'enter', 'forgot', 'asked'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
   let r;
   if (LIVE) {
     try { r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); }
@@ -174,19 +174,35 @@ function enterForm(create, name = '') {
     const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });
     if (r.error) return r.error;
     if (r.fresh) return 'لا يوجد حساب بهذا الاسم. تأكد من كتابته، أو ارجع واختر «قارئ جديد»';
-    me = { ...r.me, token: r.token }; keep('me', me); draw(); shutBox();
+    me = { ...r.me, token: r.token }; keep('me', me); asked = null; keep('asked', null); notice(); draw(); shutBox();
     toast(me.admin && create ? `أهلًا ${me.name}، أنت المشرف` : `أهلًا ${me.name}`);
     if (after) { const f = after; after = null; f(); }
   });
 }
 
+/** إشعار أعلى الصفحة لمن طلب رقمًا جديدًا من هذا الجهاز. */
+let asked = load('asked', null);
+function notice() {
+  $('notice').hidden = !asked || !!me;
+  if (!asked || me) return;
+  $('noticeT').textContent = asked.ok
+    ? `${asked.name}: غيّر المشرف رقمك السري. ستجد الرقم الجديد في رسالته لك، فادخل به.`
+    : `${asked.name}: طلب تغيير الرقم السري عند المشرف.`;
+  $('noticeB').hidden = !asked.ok;
+}
+async function checkAsked() {
+  if (!asked || me || asked.ok) return;
+  const r = await call({ do: 'asked', ...asked });
+  if (r.changed && asked) { asked.ok = true; keep('asked', asked); notice(); }
+}
 function forgotBox(name) {
   box(`<h2>نسيت الرقم السري؟</h2><p class="soft">اكتب اسمك كما سجّلت به. يصل الطلب إلى المشرف، فيعطيك رقمًا جديدًا. قراءتك وموضع توقفك محفوظان.</p>
     <form><label>الاسم واسم الأب<input name="name" id="gname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label><p class="err" role="alert"></p><button class="main">أرسل الطلب للمشرف</button></form><button type="button" data-enter="old">رجوع</button>`);
   onForm(async v => {
     const r = await call({ do: 'forgot', name: v.name });
     if (r.error) return r.error;
-    box('<h2>وصل طلبك إلى المشرف</h2><p>تواصل معه ليعطيك الرقم الجديد، ثم ادخل من «عندي حساب». يمكنك بعدها تغييره من حسابك.</p>');
+    asked = { name: v.name, at: r.at }; keep('asked', asked); notice();
+    box('<h2>وصل طلبك إلى المشرف</h2><p>حين يغيّر الرقم يظهر لك إشعار هنا أعلى الصفحة، ويصلك الرقم الجديد من المشرف نفسه في الواتساب.</p>');
   });
 }
 function myPinBox() {
@@ -479,7 +495,8 @@ document.addEventListener('click', async e => {
   else if (d.block) { await act({ do: 'block', user: d.block }) && usersBox(); }
   else if (d.do === 'forgot') forgotBox($('fname') ? $('fname').value : '');
   else if (d.do === 'mypin') myPinBox();
-  else if (d.enter) enterForm(d.enter === 'new');
+  else if (d.enter) enterForm(d.enter === 'new', d.enter === 'old' && asked ? asked.name : '');
+  else if (d.do === 'unask') { asked = null; keep('asked', null); notice(); }
   else if (d.do === 'close') shutBox();
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');
@@ -495,10 +512,11 @@ document.addEventListener('click', async e => {
 
 /* ---------- البداية ---------- */
 const typing = () => $('dlg').open || !$('reader').hidden;
-async function refresh() { const r = await call({ do: 'state' }); if (r.error && !state) $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; }
+async function refresh() { checkAsked(); const r = await call({ do: 'state' }); if (r.error && !state) $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; }
 (async () => {
   if (location.hash === '#read') history.replaceState(null, '', location.pathname + location.search);
   if (!LIVE) { $('demo').hidden = false; seedDemo(); }
+  notice();
   await refresh();
   if (me) { await call({ do: 'me' }); flush(); sendTaps(); }
   setInterval(() => { if (!document.hidden && !typing()) refresh(); }, 60000);

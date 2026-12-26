@@ -100,11 +100,12 @@ function shareText() {
   if (!a) return `ختمة وصدقة\n${url}`;
   const free = a.j.map((x, i) => x.s === 0 ? ar(i + 1) : 0).filter(Boolean), d = a.j.filter(x => x.s === 2).length;
   const n = free.length, left = half() ? count(n, 'حزب واحد', 'حزبان', 'أحزاب', 'حزبًا') : count(n, 'جزء واحد', 'جزآن', 'أجزاء', 'جزءًا');
-  const pray = { f: 'رحمها الله', m: 'رحمه الله' }[a.g];
-  return [a.g === 'k' ? `نختم القرآن معًا: *${a.n}*` : `نختم القرآن صدقةً عن *${title(a)}*${pray ? ` ${pray}` : ''} 🤲`,
-    d && `أتممنا ${ar(d)} من ${ofAll()}.`, a.due && dueLine(a) + '.',
-    !n ? `كل ${half() ? 'الأحزاب' : 'الأجزاء'} محجوزة الآن، بارك الله فيكم.` : n <= 10 ? `المتاح ${left}: ${free.join('، ')}.` : '',
-    n ? `اختر ${half() ? 'حزبًا' : 'جزءًا'} واقرأ من هنا:` : '', url].filter(Boolean).join('\n');
+  const pray = { f: 'اللهم اغفر لها وارحمها، واجعل القرآن نورًا لها في قبرها 🤲', m: 'اللهم اغفر له وارحمه، واجعل القرآن نورًا له في قبره 🤲' }[a.g];
+  const lines = l => l.filter(Boolean).join('\n');
+  return ['السلام عليكم ورحمة الله وبركاته',
+    lines([a.g === 'k' ? `نختم القرآن الكريم معًا: *${a.n}*` : `نختم القرآن الكريم صدقةً عن *${title(a)}*`, pray]),
+    lines([d && `أتممنا ${ar(d)} من ${ofAll()}.`, a.due && dueLine(a) + '.', n && n <= 10 && `المتاح ${left}: ${free.join('، ')}.`]),
+    lines([n ? `شاركنا ولو ${half() ? 'بحزب واحد' : 'بجزء واحد'}.` : `كل ${half() ? 'الأحزاب' : 'الأجزاء'} محجوزة الآن، بارك الله فيكم.`, url])].filter(Boolean).join('\n\n');
 }
 const wa = (t, label) => `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${label}</a>`;
 

@@ -159,7 +159,7 @@ function draw() {
   const others = me ? state.actives.filter(c => c !== a).map(c => [c, c.j.map((x, i) => x.s === 1 && x.u === me.uid ? i + 1 : 0).filter(Boolean)]).filter(x => x[1].length) : [];
   $('mine').hidden = !mine.length && !others.length;
   $('mine').innerHTML = '<h2>قراءتك</h2><ul>' + mine.map(x => `<li><div><b>${juzNo(x.i + 1)}</b><small>وقفت عند ${stop(x)}</small></div><div class="row"><button class="main" data-read="${x.i + 1}">أكمل القراءة</button><button data-juz="${x.i + 1}">خيارات</button></div></li>`).join('') +
-    others.map(([c, l]) => `<li><div><b>${esc(title(c))}</b><small>معك ${c.k === 60 ? 'الحزب' : 'الجزء'} ${l.map(ar).join('، ')}</small></div><button data-pick="${c.id}">انتقل إليها</button></li>`).join('') + '</ul>';
+    others.map(([c, l]) => `<li><div><b>${esc(title(c))}</b><small>معك ${c.k === 60 ? 'الحزب' : 'الجزء'} ${l.map(ar).join('، ')}</small></div><button data-pick="${c.id}">انتقل إليها</button></li>`).join('') + '</ul>' + (mine.length ? '<div class="row"><button data-remind="mine">ذكّرني يوميًا</button></div>' : '');
 
   const now = J.filter(x => x.s === 1 && !(me && x.u === me.uid)), left = J.filter(x => x.s === 0 && x.p > first(x.i));
   $('now').hidden = !now.length && !left.length;
@@ -621,7 +621,7 @@ const ARCH = `<svg viewBox="0 0 400 176" aria-hidden="true"><g stroke="#e2bd68" 
 function drawCard() {
   const on = Q && (Q.k > 1001 || Q.m), n = Q ? Q.n : 0;
   $('quran').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}
-    <div class="row"><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button></div></div>`;
+    <div class="row"><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button><button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
 function moveQ(k, m) { Q = { k, m, t: Date.now(), n: Q ? Q.n : 0 }; keep('quran', Q); clearTimeout(qt); qt = setTimeout(sendQ, 8000); }
 async function sendQ() {
@@ -717,6 +717,39 @@ async function shareQ() {
   catch { box(`<h2>رابط المصحف</h2><p dir="ltr" style="overflow-wrap:anywhere">${esc(url)}</p>${wa(`${t}\n${url}`, 'أرسل للواتساب')}`); }
 }
 
+/* ---------- تذكير يومي في تقويم الجوال ---------- */
+/** يعيد رابط تقويم Google وملف ics لموعد يومي؛ التوقيت محلي كما اختاره القارئ. */
+function dailyEvent({ time, days, title, text, url }) {
+  const [h, m] = time.split(':').map(Number), s = new Date();
+  s.setHours(h, m, 0, 0);
+  if (s <= new Date()) s.setDate(s.getDate() + 1);
+  const f = d => `${iso(d).replace(/-/g, '')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+  const e = new Date(s); e.setMinutes(e.getMinutes() + 15);
+  const rule = 'FREQ=DAILY' + (days ? `;COUNT=${days}` : ''), from = f(s), to = f(e), body = `${text}\n${url}`;
+  const google = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, details: body, dates: `${from}/${to}`, ctz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Muscat', recur: 'RRULE:' + rule });
+  const t = v => v.replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n');
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//khatma//AR', 'BEGIN:VEVENT', `UID:${id}@khatma`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${from}`, `DTEND:${to}`, `RRULE:${rule}`, `SUMMARY:${t(title)}`, `DESCRIPTION:${t(body)}`, `URL:${url}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${t(title)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  // المواصفة: لا يزيد السطر عن ٧٥ بايت، والحرف العربي بايتان
+  const fold = l => { let out = '', n = 0; for (const c of l) { const b = new TextEncoder().encode(c).length; if (n + b > 74) { out += '\r\n '; n = 1; } out += c; n += b; } return out; };
+  return { google, ics: lines.map(fold).join('\r\n') + '\r\n' };
+}
+function remindBox(what) {
+  const own = what === 'quran', a = state && state.active, old = load('remind', '20:00');
+  box(`<h2>ذكّرني يوميًا</h2><p>نضيف موعدًا يوميًا إلى تقويم جوالك، فينبّهك حتى لو كان الموقع مغلقًا.</p>
+    <form><label>وقت التذكير<input type="time" name="time" id="rtime" value="${esc(old)}" required></label>
+    <label>المدة<select name="days" id="rdays">${[[0, 'دائمًا'], [7, 'أسبوع'], [30, '٣٠ يومًا']].map(([v, t]) => `<option value="${v}"${v === (own ? 0 : 7) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <p class="err" role="alert"></p><button class="main">التالي</button></form>`);
+  onForm(async v => {
+    if (!/^\d\d:\d\d$/.test(v.time)) return 'اختر الوقت';
+    keep('remind', v.time);
+    const ev = dailyEvent({ time: v.time, days: +v.days, title: own ? 'وردك من القرآن الكريم' : 'أكمل جزأك من ختمة القرآن', text: own ? 'أكمل من حيث توقفت:' : 'افتح الختمة وأكمل قراءتك:', url: link(own ? { id: 'quran' } : a) });
+    const file = URL.createObjectURL(new Blob([ev.ics], { type: 'text/calendar;charset=utf-8' }));
+    box(`<h2>اختر تقويمك</h2><a class="btn main" target="_blank" rel="noopener" href="${esc(ev.google)}">تقويم Google (أغلب أجهزة أندرويد)</a><p class="soft">يفتح الموعد جاهزًا، فاضغط «حفظ». وقد ينبّهك قبل الوقت بدقائق حسب إعداد تقويمك.</p>
+      <a class="btn" id="icsA" download="khatma.ics" href="${file}">تقويم آيفون أو سامسونج</a><p class="soft">ينزل ملف صغير، افتحه واضغط «إضافة». لإيقاف التذكير احذف الموعد من التقويم.</p>`);
+  });
+}
+
 /* ---------- العرض والوضع الداكن ---------- */
 let theme = load('theme', 'auto');
 const applyTheme = () => { if (theme !== 'auto') document.documentElement.dataset.theme = theme; };
@@ -776,6 +809,7 @@ document.addEventListener('click', async e => {
   else if (d.do === 'asks') asksBox();
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));
   else if (d.do === 'hide') { await act({ do: 'hide', hide: !me.hide }, me.hide ? 'سيظهر اسمك للقرّاء' : 'ستظهر باسم «فاعل خير»') && shutBox(); }
+  else if (d.remind) remindBox(d.remind);
   else if (d.late) lateDo(d.late.split('/'));
   else if (d.do === 'seen') act({ do: 'seen' });
   else if (d.do === 'quran') openQuran();

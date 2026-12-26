@@ -196,7 +196,7 @@ function draw() {
   const now = J.filter(x => x.s === 1 && !(me && x.u === me.uid)), left = J.filter(x => x.s === 0 && x.p > first(x.i));
   $('now').hidden = !now.length && !left.length;
   $('now').innerHTML = `<h2>${admin ? 'أين توقف القرّاء' : 'من يقرأ معنا'}</h2>${admin ? '<p class="soft">الصفحة والوقت تراهما أنت وصاحب الجزء فقط.</p>' : ''}<ul>` +
-    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(real(x) || x.n)}</b>${real(x) ? `<small>يظهر للناس: ${HID}</small>` : ''}${x.p ? `<small>${stop(x)}</small>` : ''}</div><div>${juzNo(x.i + 1)}${x.t ? `<small>${ago(x.t)}${lateFor(a, x) ? '، متأخر' : ''}</small>` : ''}</div></li>`).join('') +
+    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(real(x) || x.n)}</b>${real(x) ? `<small>يريد أن يكون «${HID}»</small>` : ''}${x.p ? `<small>${stop(x)}</small>` : ''}</div><div>${juzNo(x.i + 1)}${x.t ? `<small>${ago(x.t)}${lateFor(a, x) ? '، متأخر' : ''}</small>` : ''}</div></li>`).join('') +
     left.map(x => `<li><div><b>${juzNo(x.i + 1)} ينتظر من يكمله</b><small>من ${stop(x)}</small></div><button data-juz="${x.i + 1}">أكمله</button></li>`).join('') + '</ul>';
 
   $('extra').hidden = !a;
@@ -290,7 +290,7 @@ function juzBox(n) {
   const a = state.active, x = a && a.j[n - 1], i = n - 1;
   if (!x) return;
   const mine = me && x.u === me.uid, head = `<h2>${juzNo(n)}</h2><p class="soft">من صفحة ${ar(first(i))} إلى ${ar(last(i))}</p>`;
-  const secret = real(x) ? `<p class="soft">أخفى اسمه، فيظهر للناس «${HID}». لا يرى اسمه إلا المشرف.</p>` : '';
+  const secret = real(x) ? `<p class="soft">يريد أن يكون «${HID}»، فلا يرى اسمه إلا المشرف.</p>` : '';
   const team = x.c.length ? `<p>قرأ فيه: ${x.c.map(esc).join('، ')}</p>` : '';
   const adm = me && me.admin && (x.s === 2 || x.s === 1 && !mine)
     ? `<button type="button" class="danger" data-free="${n}">${x.s === 2 ? 'أعد فتحه (للمشرف)' : 'حرّره لقارئ آخر (للمشرف)'}</button>` : '';
@@ -468,7 +468,7 @@ async function usersBox() {
   const r = await act({ do: 'users' });
   if (!r) return;
   users = r.users.sort((x, y) => y.q - x.q || y.a - x.a || x.n.localeCompare(y.n, 'ar'));
-  box('<h2>القرّاء</h2><ul>' + users.map(u => `<li><div><b>${esc(u.n)}</b><small>${[u.q && '<b class="err">نسي رقمه السري</b>', u.a && 'مشرف', u.x && 'موقوف', u.v && 'يظهر باسم فاعل خير', 'أتم ' + juzCount(u.c)].filter(Boolean).join('، ')}</small></div><button type="button" data-user="${u.id}">خيارات</button></li>`).join('') + '</ul>');
+  box('<h2>القرّاء</h2><ul>' + users.map(u => `<li><div><b>${esc(u.n)}</b><small>${[u.q && '<b class="err">نسي رقمه السري</b>', u.a && 'مشرف', u.x && 'موقوف', u.v && 'يريد أن يكون «فاعل خير»', 'أتم ' + juzCount(u.c)].filter(Boolean).join('، ')}</small></div><button type="button" data-user="${u.id}">خيارات</button></li>`).join('') + '</ul>');
 }
 function userBox(u) {
   const self = u.id === me.uid;

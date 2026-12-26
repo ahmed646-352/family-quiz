@@ -107,7 +107,14 @@ function shareText() {
     lines([d && `أتممنا ${ar(d)} من ${ofAll()}.`, a.due && dueLine(a) + '.', n && n <= 10 && `المتاح ${left}: ${free.join('، ')}.`]),
     lines([n ? `شاركنا ولو ${half() ? 'بحزب واحد' : 'بجزء واحد'}.` : `كل ${half() ? 'الأحزاب' : 'الأجزاء'} محجوزة الآن، بارك الله فيكم.`, url])].filter(Boolean).join('\n\n');
 }
-const wa = (t, label) => `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${label}</a>`;
+/** أندرويد: يفتح تطبيق الواتساب مباشرة من الصفحة نفسها. فتح wa.me في تبويب جديد كان يترك صفحة بيضاء في متصفح سامسونج. */
+const ANDROID = /Android/i.test(navigator.userAgent);
+function wa(t, label) {
+  const q = 'text=' + encodeURIComponent(t), web = `https://wa.me/?${q}`;
+  return ANDROID
+    ? `<a class="btn" href="${esc(`intent://send?${q}#Intent;scheme=whatsapp;S.browser_fallback_url=${encodeURIComponent(web)};end`)}">${label}</a>`
+    : `<a class="btn" target="_blank" rel="noopener" href="${esc(web)}">${label}</a>`;
+}
 
 /** بعد كم يوم بلا قراءة ننبّه: قبل إتاحة الجزء لغيره بيومين. */
 const lateFor = (c, x) => c.w && x.t && Date.now() - x.t >= Math.max(1, c.w - 2) * 864e5;

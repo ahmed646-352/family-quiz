@@ -240,7 +240,7 @@ function enterForm(create, name = '') {
   box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
     <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
-    ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير» (المشرف فقط يرى اسمي)</label>' : ''}
+    ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label>' : ''}
     <p class="err" role="alert"></p><button class="main">${create ? 'سجّلني' : 'دخول'}</button></form>${create ? '' : '<button type="button" data-do="forgot">نسيت الرقم السري</button>'}<button type="button" data-do="enter">رجوع</button>`);
   onForm(async v => {
     const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });

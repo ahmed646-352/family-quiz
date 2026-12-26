@@ -115,7 +115,7 @@ function draw() {
     $('grid').innerHTML = a.j.map((x, i) => {
       const mine = me && x.u === me.uid && x.s === 1, label = x.s === 2 ? 'اكتمل' : x.s === 1 ? (mine ? 'معك' : x.n) : x.p > first(i) ? 'يُكمَل' : 'متاح';
       const full = x.s === 2 ? `اكتمل، ${x.n}` : x.s === 1 ? `يقرؤه ${x.n}، وقف عند ${stop(x)}` : x.p > first(i) ? `متاح، يُكمل من ${stop(x)}` : 'متاح';
-      return `<button class="s${x.s}" data-juz="${i + 1}" aria-label="${esc(juzNo(i + 1) + '، ' + full)}">${x.s < 2 ? `<i style="height:${readPages(x, i) / pages(i) * 100}%"></i>` : ''}<b>${ar(i + 1)}</b><span>${esc(label)}</span></button>`;
+      return `<button class="s${x.s}" data-juz="${i + 1}" aria-label="${esc(juzNo(i + 1) + '، ' + full)}"><em>${x.s < 2 ? `<i style="height:${readPages(x, i) / pages(i) * 100}%"></i>` : ''}<b>${ar(i + 1)}</b></em><span>${esc(label)}</span></button>`;
     }).join('');
   } else {
     $('sum').innerHTML = `<h1>${state.done.length ? 'اكتملت كل الختمات' : 'لم تبدأ ختمة بعد'}</h1><p>${admin ? 'أضف اسم من تريدون الختمة صدقةً عنه لتبدأ.' : state.done.length ? 'تقبّل الله منكم. تبدأ ختمة جديدة حين يضيف المشرف اسمًا.' : 'أول من يسجّل يصبح المشرف، ويضيف الأسماء.'}</p>
@@ -581,10 +581,14 @@ const qPlace = () => pageOf((Q || HOME).k);
 const juzOf = k => { let h = 59; while (h && HSTART[h] > k) h--; return (h >> 1) + 1; };
 const ayaName = k => `سورة ${SURAHS[Math.floor(k / 1000) - 1]}، آية ${ar(k % 1000)}`;
 const qWhere = q => (PG ? `صفحة ${ar(pageOf(q.k) + 1)}، ` : '') + ayaName(q.k);
+// عقد محراب يتدلى منه مصباح
+const ARCH = `<svg viewBox="0 0 400 176" aria-hidden="true"><g stroke="#e2bd68" stroke-width="2"><path d="M1 178V132C1 66 92 78 142 48C174 29 191 18 200 2C209 18 226 29 258 48C308 78 399 66 399 132V178" style="fill:light-dark(#fdf8ec,#0f3029)" vector-effect="non-scaling-stroke"/></g>
+  <path d="M8 178V134C8 76 98 86 146 57C176 39 192 28 200 14C208 28 224 39 254 57C302 86 392 76 392 134V178" fill="none" stroke="#b38a35"/>
+  <g fill="#0c5242" stroke="#b38a35" stroke-width="1.5"><path d="M200 15V62M188 84L200 62L212 84" fill="none"/><path d="M184 84H216L210 98C228 106 230 130 212 142H188C170 130 172 106 190 98Z"/><path d="M190 142H210L216 151H184Z"/><path d="M200 105C207 114 209 119 206 125C203 130 197 130 194 125C191 119 193 114 200 105Z" fill="#ffd978" stroke="none"/></g></svg>`;
 function drawCard() {
   const on = Q && (Q.k > 1001 || Q.m), n = Q ? Q.n : 0;
-  $('quran').innerHTML = `<div><h2>القرآن الكريم</h2><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}</div>
-    <div class="row"><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button></div>`;
+  $('quran').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><p>${on ? `وقفت عند ${qWhere(Q)}` : 'اقرأ المصحف كاملًا بالتتابع، ونحفظ لك أين توقفت.'}</p>${n ? `<p>ختمت القرآن ${times(n)}</p>` : ''}
+    <div class="row"><button class="main" data-do="quran">${on ? 'أكمل القراءة' : 'ابدأ القراءة'}</button><button data-do="toc">الفهرس</button><button data-do="shareQ">انشر الرابط</button></div></div>`;
 }
 function moveQ(k, m) { Q = { k, m, t: Date.now(), n: Q ? Q.n : 0 }; keep('quran', Q); clearTimeout(qt); qt = setTimeout(sendQ, 8000); }
 async function sendQ() {

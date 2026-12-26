@@ -16,6 +16,29 @@ var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, KEEP_D
 function firstPage_(c, i) { return (c.k === 60 ? HFIRST : FIRST)[i]; }
 function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
 
+/** إشعارات بريدية لصاحب المشروع. اجعلها false لإيقافها. */
+var NOTIFY = true, MAX_MAILS = 15; // الحد كل ٦ ساعات
+var SITE = 'https://ahmed646-352.github.io/family-quiz/khatma/';
+var outbox_ = [];
+function mail_(subject, body) { outbox_.push([subject, body]); }
+/** تعذّر البريد لا يعطل طلب القارئ. */
+function sendMails_(cache) {
+  if (!NOTIFY || !outbox_.length || typeof MailApp === 'undefined') return;
+  try {
+    var sent = Number(cache.get('mails')) || 0, to = Session.getEffectiveUser().getEmail();
+    outbox_.forEach(function (m) {
+      if (sent >= MAX_MAILS) return;
+      MailApp.sendEmail(to, 'ختمة وصدقة: ' + m[0], m[1] + '\n\n' + SITE);
+      sent++;
+    });
+    cache.put('mails', String(sent), 21600);
+  } catch (x) { console.error('تعذّر إرسال الإشعار: ' + x.message); }
+}
+/** شغّلها مرة من محرر Apps Script لمنح إذن البريد، وتصلك رسالة تجربة. */
+function testNotification() {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'ختمة وصدقة: تجربة الإشعارات', 'وصلتك هذه الرسالة، فالإشعارات تعمل.\n\n' + SITE);
+}
+
 function doGet() { return reply_({ ok: true, app: 'khatma' }); }
 
 function doPost(e) {
@@ -26,8 +49,10 @@ function doPost(e) {
     var hit = cache.get('state');
     if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
   }
+  outbox_ = [];
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return reply_({ error: 'الموقع مزدحم، حاول بعد لحظات' });
+  var answer;
   try {
     var db = openDb_(), out;
     try { out = handle_(db, req, Date.now()); }
@@ -37,10 +62,13 @@ function doPost(e) {
     out.state = publicState_(db);
     var plain = JSON.stringify({ state: out.state });
     if (plain.length < 45000) cache.put('state', plain, 300);
-    return reply_(out);
+    answer = out;
   } catch (x) {
-    return reply_({ error: 'تعذّر الحفظ، حاول مرة أخرى' });
+    outbox_ = [];
+    answer = { error: 'تعذّر الحفظ، حاول مرة أخرى' };
   } finally { lock.releaseLock(); }
+  sendMails_(cache);
+  return reply_(answer);
 }
 
 function reply_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -197,6 +225,7 @@ function handle_(db, q, now) {
     // الرقم الجديد يبقى معلقًا حتى يوافق المشرف، والرمز يميّز هذا الطلب من غيره
     var tmp = {}; setPin_(tmp, newPin_(q.pin));
     fu.np = { s: tmp.s, h: tmp.h, code: String(100 + parseInt(rand_().slice(0, 6), 16) % 900) };
+    if (!fu.q) mail_('نسي ' + fu.n + ' رقمه السري', 'اختار ' + fu.n + ' رقمًا جديدًا وينتظر موافقتك.\nافتح الموقع، واسأله عن رمز الطلب قبل أن توافق.');
     fu.q = 1;
     return { at: now, code: fu.np.code };
   }
@@ -226,6 +255,7 @@ function handle_(db, q, now) {
     var s = { id: rand_().slice(0, 8), st: 'ask', o: nextOrder_(db), by: u.id };
     fields_(s, { name: q.name, g: q.g }, now);
     db.rows['c:' + s.id] = s;
+    mail_('طلب ختمة جديدة', 'طلب ' + u.n + ' ختمة صدقةً عن: ' + s.n + '\nافتح الموقع لتوافق أو ترفض.');
     return {};
   }
 
@@ -382,5 +412,6 @@ function juz_(db, q, now, u, me) {
   people_(db).filter(function (y) { return y.st === 'done' && !y.dd; }).sort(function (m, n) { return n.e - m.e; }).slice(KEEP_DONE)
     .forEach(function (y) { delete db.rows['c:' + y.id]; delete db.rows['t:' + y.id]; });
   var next = startNext_(db, now);
+  mail_('اكتملت ختمة ' + c.n, 'اكتملت بحمد الله ختمة القرآن صدقةً عن ' + c.n + '.' + (next ? '\nوبدأت ختمة ' + next.n + '.' : ''));
   return { me: me(), closed: c.id, started: next ? next.id : '' };
 }

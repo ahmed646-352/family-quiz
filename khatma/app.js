@@ -96,6 +96,10 @@ function draw() {
   $('tabs').hidden = state.actives.length < 2;
   $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
   $('who').textContent = me ? me.name : 'دخول';
+  const todo = admin ? state.asks + state.forgot : 0;
+  $('todo').hidden = !todo;
+  $('todoR').hidden = !state.forgot; $('todoR').textContent = `نسوا الرقم السري (${ar(state.forgot || 0)})`;
+  $('todoA').hidden = !state.asks; $('todoA').textContent = `طلبات ختمة (${ar(state.asks || 0)})`;
   if (a) {
     const my = me ? a.j.findIndex(x => x.s === 1 && x.u === me.uid) : -1;
     const d = a.j.filter(x => x.s === 2).length, all = a.j.reduce((s, x, i) => s + readPages(x, i), 0), tot = a.j.reduce((s, x, i) => s + pages(i), 0);
@@ -351,7 +355,7 @@ function userBox(u) {
   box(`<h2>${esc(u.n)}</h2>${req}<form><label>${req ? 'أو اكتب له رقمًا بنفسك' : 'رقم سري جديد'}<input name="pin" id="npin" inputmode="numeric" maxlength="6" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">غيّر الرقم السري</button></form>` +
     (self ? '' : `<button type="button" data-adm="${u.id}">${u.a ? 'ألغِ الإشراف' : 'اجعله مشرفًا'}</button><button type="button" class="danger" data-block="${u.id}">${u.x ? 'أعد تفعيل الحساب' : 'أوقف الحساب'}</button>`));
   onForm(async v => { const r = await call({ do: 'pin', user: u.id, pin: v.pin }); if (r.error) return r.error;
-    box(`<h2>تغيّر الرقم السري</h2><p>الرقم الجديد لـ <b>${esc(u.n)}</b> هو <b>${ar(esc(v.pin))}</b>. أرسله له بنفسك، وتأكد أنه هو صاحب الحساب.</p>${wa(`السلام عليكم ${u.n}، رقمك السري الجديد في ختمة وصدقة: ${v.pin}\nيمكنك تغييره من حسابك بعد الدخول.\n${link()}`, 'أرسله له في الواتساب')}`); });
+    box(`<h2>تغيّر الرقم السري</h2><p>الرقم الجديد لـ <b>${esc(u.n)}</b> هو <b>${ar(esc(v.pin))}</b>. أخبره به بنفسك، ويمكنه تغييره من حسابه بعد الدخول.</p>`); });
 }
 function pastBox(c, fresh, started) {
   const t0 = c.t || { z: 0, s: {} }, extras = QUICK.filter(([k]) => t0.s[k]).map(([k, n]) => `سورة ${n} ${times(t0.s[k])}`).concat(t0.z ? `${num(t0.z)} في المسبحة` : []);

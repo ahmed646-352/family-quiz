@@ -137,7 +137,7 @@ function draw() {
   $('queue').innerHTML = '<h2>الختمات القادمة</h2>' + (state.queue.length
     ? '<ul>' + state.queue.map((c, i) => `<li><div><b>${esc(title(c))}</b>${[i ? '' : 'تبدأ فور اكتمال ختمة جارية', c.yr && 'ذكرى سنوية', c.k === 60 && 'بالأحزاب'].filter(Boolean).map(x => `<small>${x}</small>`).join('')}</div>${admin ? `<button data-name="${c.id}">تعديل</button>` : ''}</li>`).join('') + '</ul>'
     : '<p class="soft">لا توجد أسماء في الانتظار.</p>') +
-    (admin ? '<div class="row"><button data-do="add">أضف اسمًا</button>' + (state.asks ? `<button class="main" data-do="asks">اقتراحات القرّاء (${ar(state.asks)})</button>` : '') + (a ? `<button data-name="${a.id}">عدّل الختمة المعروضة</button>` : '') + '<button data-do="users">القرّاء</button></div>' : '<div class="row"><button data-do="suggest">اطلب ختمة لمتوفاك</button></div>');
+    (admin ? '<div class="row"><button data-do="add">أضف اسمًا</button>' + (state.asks ? `<button class="main" data-do="asks">اقتراحات القرّاء (${ar(state.asks)})</button>` : '') + (a ? `<button data-name="${a.id}">عدّل الختمة المعروضة</button>` : '') + (state.forgot ? `<button class="main" data-do="users">القرّاء (${ar(state.forgot)} نسي رقمه)</button>` : '<button data-do="users">القرّاء</button>') + '</div>' : '<div class="row"><button data-do="suggest">اطلب ختمة لمتوفاك</button></div>');
   $('past').innerHTML = '<h2>ختمات اكتملت</h2>' + (state.done.length
     ? '<ul>' + state.done.map(c => `<li><div><b>${esc(title(c))}</b><small>${day(c.e)}</small></div><button data-past="${c.id}">الدعاء</button></li>`).join('') + '</ul>'
     : '<p class="soft">ستظهر هنا بعد أول ختمة.</p>');
@@ -165,11 +165,11 @@ function enterBox(then) {
 }
 /** التسجيل منفصل عن الدخول، حتى لا يدخل من تشابه اسمه ورقمه على حساب غيره. */
 function enterForm(create, name = '') {
-  box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا غير سهل (ليس مثل ١٢٣٤)، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
+  box(`<h2>${create ? 'قارئ جديد' : 'دخول'}</h2><p class="soft">${create ? 'اكتب اسمك واختر رقمًا سريًا، واحفظهما للدخول من أي جهاز.' : 'اكتب الاسم والرقم السري كما سجّلت بهما.'}</p>
     <form><label>الاسم واسم الأب<input name="name" id="fname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label>
     <label>الرقم السري (٤ إلى ٦ أرقام)<input name="pin" id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
     ${create ? '<label class="chk"><input type="checkbox" name="hide" id="fhide">أخفِ اسمي، وأظهرني باسم «فاعل خير»</label>' : ''}
-    <p class="err" role="alert"></p><button class="main">${create ? 'سجّلني' : 'دخول'}</button></form><button type="button" data-do="enter">رجوع</button>`);
+    <p class="err" role="alert"></p><button class="main">${create ? 'سجّلني' : 'دخول'}</button></form>${create ? '' : '<button type="button" data-do="forgot">نسيت الرقم السري</button>'}<button type="button" data-do="enter">رجوع</button>`);
   onForm(async v => {
     const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });
     if (r.error) return r.error;
@@ -178,6 +178,20 @@ function enterForm(create, name = '') {
     toast(me.admin && create ? `أهلًا ${me.name}، أنت المشرف` : `أهلًا ${me.name}`);
     if (after) { const f = after; after = null; f(); }
   });
+}
+
+function forgotBox(name) {
+  box(`<h2>نسيت الرقم السري؟</h2><p class="soft">اكتب اسمك كما سجّلت به. يصل الطلب إلى المشرف، فيعطيك رقمًا جديدًا. قراءتك وموضع توقفك محفوظان.</p>
+    <form><label>الاسم واسم الأب<input name="name" id="gname" maxlength="30" autocomplete="off" value="${esc(name)}" required></label><p class="err" role="alert"></p><button class="main">أرسل الطلب للمشرف</button></form><button type="button" data-enter="old">رجوع</button>`);
+  onForm(async v => {
+    const r = await call({ do: 'forgot', name: v.name });
+    if (r.error) return r.error;
+    box('<h2>وصل طلبك إلى المشرف</h2><p>تواصل معه ليعطيك الرقم الجديد، ثم ادخل من «عندي حساب». يمكنك بعدها تغييره من حسابك.</p>');
+  });
+}
+function myPinBox() {
+  box(`<h2>تغيير رقمي السري</h2><form><label>الرقم الجديد (٤ إلى ٦ أرقام)<input name="pin" id="mpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label><p class="err" role="alert"></p><button class="main">احفظ</button></form>`);
+  onForm(async v => { const r = await call({ do: 'mypin', pin: v.pin }); if (r.error) return r.error; shutBox(); toast('تغيّر رقمك السري'); });
 }
 
 function juzBox(n) {
@@ -308,14 +322,15 @@ let users = [];
 async function usersBox() {
   const r = await act({ do: 'users' });
   if (!r) return;
-  users = r.users.sort((x, y) => y.a - x.a || x.n.localeCompare(y.n, 'ar'));
-  box('<h2>القرّاء</h2><ul>' + users.map(u => `<li><div><b>${esc(u.n)}</b><small>${[u.a && 'مشرف', u.x && 'موقوف', u.v && 'يظهر باسم فاعل خير', 'أتم ' + juzCount(u.c)].filter(Boolean).join('، ')}</small></div><button type="button" data-user="${u.id}">خيارات</button></li>`).join('') + '</ul>');
+  users = r.users.sort((x, y) => y.q - x.q || y.a - x.a || x.n.localeCompare(y.n, 'ar'));
+  box('<h2>القرّاء</h2><ul>' + users.map(u => `<li><div><b>${esc(u.n)}</b><small>${[u.q && '<b class="err">نسي رقمه السري</b>', u.a && 'مشرف', u.x && 'موقوف', u.v && 'يظهر باسم فاعل خير', 'أتم ' + juzCount(u.c)].filter(Boolean).join('، ')}</small></div><button type="button" data-user="${u.id}">خيارات</button></li>`).join('') + '</ul>');
 }
 function userBox(u) {
   const self = u.id === me.uid;
   box(`<h2>${esc(u.n)}</h2><form><label>رقم سري جديد<input name="pin" id="npin" inputmode="numeric" maxlength="6" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">غيّر الرقم السري</button></form>` +
     (self ? '' : `<button type="button" data-adm="${u.id}">${u.a ? 'ألغِ الإشراف' : 'اجعله مشرفًا'}</button><button type="button" class="danger" data-block="${u.id}">${u.x ? 'أعد تفعيل الحساب' : 'أوقف الحساب'}</button>`));
-  onForm(async v => { const r = await call({ do: 'pin', user: u.id, pin: v.pin }); if (r.error) return r.error; shutBox(); toast('تغيّر الرقم السري'); });
+  onForm(async v => { const r = await call({ do: 'pin', user: u.id, pin: v.pin }); if (r.error) return r.error;
+    box(`<h2>تغيّر الرقم السري</h2><p>الرقم الجديد لـ <b>${esc(u.n)}</b> هو <b>${ar(esc(v.pin))}</b>. أرسله له بنفسك، وتأكد أنه هو صاحب الحساب.</p>${wa(`السلام عليكم ${u.n}، رقمك السري الجديد في ختمة وصدقة: ${v.pin}\nيمكنك تغييره من حسابك بعد الدخول.\n${link()}`, 'أرسله له في الواتساب')}`); });
 }
 function pastBox(c, fresh, started) {
   const t0 = c.t || { z: 0, s: {} }, extras = QUICK.filter(([k]) => t0.s[k]).map(([k, n]) => `سورة ${n} ${times(t0.s[k])}`).concat(t0.z ? `${num(t0.z)} في المسبحة` : []);
@@ -462,6 +477,8 @@ document.addEventListener('click', async e => {
   else if (d.user) userBox(users.find(u => u.id === d.user));
   else if (d.adm) { await act({ do: 'admin', user: d.adm }) && usersBox(); }
   else if (d.block) { await act({ do: 'block', user: d.block }) && usersBox(); }
+  else if (d.do === 'forgot') forgotBox($('fname') ? $('fname').value : '');
+  else if (d.do === 'mypin') myPinBox();
   else if (d.enter) enterForm(d.enter === 'new');
   else if (d.do === 'close') shutBox();
   else if (d.do === 'enter') enterBox(after);
@@ -473,7 +490,7 @@ document.addEventListener('click', async e => {
     const J = state.active.j, i = J.findIndex((x, i) => x.s === 0 && x.p > first(i)), k = i >= 0 ? i : J.findIndex(x => x.s === 0);
     if (k < 0) toast('كل الأجزاء محجوزة الآن، بارك الله فيك'); else juzBox(k + 1);
   }
-  else if (b.id === 'who') me ? box(`<h2>${esc(me.name)}</h2><p>أتممت ${juzCount(me.count)} حتى الآن.${me.admin ? ' أنت مشرف.' : ''}</p><button type="button" data-do="hide">${me.hide ? 'أظهر اسمي للقرّاء' : 'أخفِ اسمي (فاعل خير)'}</button><button type="button" data-do="out">تسجيل الخروج</button>`) : enterBox();
+  else if (b.id === 'who') me ? box(`<h2>${esc(me.name)}</h2><p>أتممت ${juzCount(me.count)} حتى الآن.${me.admin ? ' أنت مشرف.' : ''}</p><button type="button" data-do="hide">${me.hide ? 'أظهر اسمي للقرّاء' : 'أخفِ اسمي (فاعل خير)'}</button><button type="button" data-do="mypin">غيّر رقمي السري</button><button type="button" data-do="out">تسجيل الخروج</button>`) : enterBox();
 });
 
 /* ---------- البداية ---------- */

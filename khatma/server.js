@@ -76,14 +76,21 @@ function nameKey_(n) {
   return n.replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s/g, '').toLowerCase();
 }
 function pin_(v) { var p = digits_(v); if (!/^\d{4,6}$/.test(p)) fail_('الرقم السري من ٤ إلى ٦ أرقام'); return p; }
-/** عند اختيار رقم جديد فقط: يرفض المتسلسل (1234، 9876) والمكرر (0000، 1212). */
+/** عند اختيار رقم جديد فقط، فلا يتعطل دخول من سجّل من قبل. */
 function newPin_(v) {
   var p = pin_(v);
-  var easy = '01234567890'.indexOf(p) >= 0 || '09876543210'.indexOf(p) >= 0 || /^(\d)\1+$/.test(p) || /^(\d\d)\1+$/.test(p) || /^(\d\d\d)\1$/.test(p);
-  if (easy) fail_('هذا الرقم سهل التخمين، اختر رقمًا آخر');
+  if (p === '1234' || p === '0000') fail_('هذا الرقم سهل التخمين، اختر رقمًا آخر');
   return p;
 }
-function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; }
+/** إذا نسي المشرف رقمه: اختر هذه الدالة في محرر Apps Script واضغط «تشغيل»، ثم ادخل بالرقم 2580 وغيّره من حسابك. */
+function resetAdminPin() {
+  var db = openDb_(), a = db.list('u:').filter(function (u) { return u.a && !u.x; })[0];
+  if (!a) return;
+  setPin_(a, '2580'); a.t = [];
+  db.commit();
+  console.log('الرقم السري المؤقت لـ ' + a.n + ' هو 2580');
+}
+function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p); u.f = 0; u.l = 0; u.q = 0; }
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
@@ -166,6 +173,7 @@ function publicState_(db) {
   };
   return {
     actives: actives_(db).map(full),
+    forgot: db.list('u:').filter(function (u) { return u.q; }).length,
     asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
     done: all.filter(function (c) { return c.st === 'done'; }).sort(function (x, y) { return y.e - x.e; }).slice(0, 60).map(function (c) {
@@ -178,6 +186,12 @@ function handle_(db, q, now) {
   anniversaries_(db, now);
   if (q.do === 'state') return {};
   if (q.do === 'enter') return enter_(db, q, now);
+  if (q.do === 'forgot') {
+    var fk = nameKey_(text_(q.name, 30)), fu = db.list('u:').filter(function (x) { return nameKey_(x.n) === fk && !x.x; })[0];
+    if (!fu) fail_('لا يوجد حساب بهذا الاسم، اكتبه كما سجّلت به');
+    fu.q = 1;
+    return {};
+  }
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
   if (!u || !th || u.t.indexOf(th) < 0 || u.x) fail_('سجّل دخولك من جديد', 'auth');
@@ -187,6 +201,7 @@ function handle_(db, q, now) {
   if (q.do === 'out') { u.t = u.t.filter(function (t) { return t !== th; }); return {}; }
   if (['take', 'save', 'done', 'leave', 'free'].indexOf(q.do) >= 0) return juz_(db, q, now, u, me);
 
+  if (q.do === 'mypin') { setPin_(u, newPin_(q.pin)); u.t = [th]; return {}; }
   if (q.do === 'hide') { u.v = q.hide ? 1 : 0; return { me: me() }; }
   if (q.do === 'tally') {
     var tc = db.rows['c:' + q.id], n = Math.round(Number(q.n)), key = String(q.k);
@@ -248,7 +263,7 @@ function handle_(db, q, now) {
       if (i > 0) { var o = c.o; c.o = qu[i - 1].o; qu[i - 1].o = o; }
       return {};
     case 'users':
-      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c }; }) };
+      return { users: db.list('u:').map(function (x) { return { id: x.id, n: x.n, a: !!x.a, x: !!x.x, v: !!x.v, c: x.c, q: !!x.q }; }) };
     case 'pin':
       if (!t) fail_('القارئ غير موجود');
       setPin_(t, newPin_(q.pin)); t.t = t.id === u.id ? [th] : [];
@@ -291,7 +306,7 @@ function enter_(db, q, now) {
       fail_('الرقم السري غير صحيح لهذا الاسم');
     }
     if (u.x) fail_('هذا الحساب موقوف، تواصل مع المشرف');
-    u.f = 0;
+    u.f = 0; u.q = 0;
   }
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);

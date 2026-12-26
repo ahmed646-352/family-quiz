@@ -8,7 +8,8 @@ var LAST = [21,41,62,81,101,121,141,161,181,201,221,241,261,281,301,321,341,361,
 var HFIRST = [1,11,22,32,42,51,62,72,82,92,102,112,121,132,142,151,162,173,182,192,201,212,222,231,242,252,262,272,282,292,302,312,322,332,342,352,362,371,382,392,402,413,422,431,442,451,462,472,482,491,502,513,522,531,542,553,562,572,582,591];
 var HLAST = [11,21,31,41,51,62,72,81,92,101,112,121,131,141,150,161,172,181,192,201,211,221,231,241,251,261,272,281,292,301,312,321,331,341,351,361,371,381,391,401,413,421,431,441,451,461,471,481,491,502,513,521,531,541,552,561,571,581,591,604];
 var SURAHS_QUICK = ['36', '67', '112'];
-var PHRASES = ['أستغفر الله', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها', 'سبحان الله وبحمده', 'لا إله إلا الله', 'اللهم صلِّ على محمد'];
+var PHRASES = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'أستغفر الله', 'سبحان الله وبحمده', 'اللهم صلِّ على محمد', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها'];
+var ROUND = [[PHRASES[0], 10], [PHRASES[1], 10], [PHRASES[2], 10], [PHRASES[3], 10], [PHRASES[4], 10]]; // دورة المسبحة المعتادة
 var FREE = 0, READING = 1, DONE = 2;
 var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, KEEP_DONE = 100, DAY = 86400000;
 
@@ -106,7 +107,7 @@ function anniversaries_(db, now) {
     c.ay = y;
     if (c.st !== 'done') return; // ختمته جارية أو قادمة أصلًا
     var id = rand_().slice(0, 8), n = { id: id, st: 'queue', o: Math.min.apply(null, all.map(function (x) { return x.o; })) - 1, yr: 1 };
-    ['n', 'g', 'k', 'd', 'goal', 'ph', 'dd', 'ay'].forEach(function (f) { if (c[f] !== undefined) n[f] = c[f]; });
+    ['n', 'g', 'k', 'd', 'goal', 'sq', 'dd', 'ay'].forEach(function (f) { if (c[f] !== undefined) n[f] = c[f]; });
     db.rows['c:' + id] = n;
     delete c.dd; delete c.ay; // انتقل الموعد إلى الختمة الجديدة
   });
@@ -121,7 +122,11 @@ function fields_(c, q, now) {
   if (q.days !== undefined) c.d = Math.min(365, Math.max(0, Math.round(Number(digits_(q.days))) || 0));
   if (q.due !== undefined) { var t = Number(q.due) || 0; c.due = t > c.b && t < now + 3 * 365 * DAY ? t : 0; }
   if (q.goal !== undefined) c.goal = Math.min(10000000, Math.max(0, Math.round(Number(digits_(q.goal))) || 0));
-  if (PHRASES.indexOf(q.ph) >= 0) c.ph = q.ph;
+  if (Array.isArray(q.sq)) {
+    var sq = q.sq.slice(0, 10).map(function (x) { return [text_(x && x[0], 60), Math.min(1000, Math.round(Number(digits_(x && x[1]))) || 0)]; })
+      .filter(function (x) { return x[0] && x[1] > 0; });
+    if (sq.length) c.sq = sq; else if (c.goal) fail_('اكتب عددًا لذكر واحد على الأقل في المسبحة');
+  }
   if (q.dd !== undefined && q.dd !== (c.dd || '')) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.dd)) {
       if (!(Date.parse(q.dd) <= now + DAY)) fail_('تاريخ الوفاة غير صحيح');
@@ -134,7 +139,7 @@ function publicState_(db) {
   var who = function (id) { var u = db.rows['u:' + id]; return !u ? 'قارئ' : u.v ? 'فاعل خير' : u.n; };
   var team = function (ids) { return ids.map(who).filter(function (n, i, l) { return l.indexOf(n) === i; }); };
   var a = active_(db), all = people_(db), brief = function (c) {
-    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, ph: c.ph || PHRASES[0], dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
+    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
   };
   var act = a && brief(a);
   if (a) {

@@ -22,8 +22,8 @@ function seedDemo() {
   const names = ['أبو سالم', 'أم خالد', 'مريم', 'عبدالرحمن', 'نورة', 'يوسف'];
   const T = names.map(n => demoCall({ do: 'enter', name: n, pin: '1234', create: true }));
   const as = (i, o) => demoCall({ uid: T[i].me.uid, token: T[i].token, ...o });
-  as(0, { do: 'add', name: 'محمد بن سالم', g: 'm', days: 6, goal: 5000, ph: 'اللهم اغفر له وارحمه' });
-  as(0, { do: 'add', name: 'فاطمة بنت علي', g: 'f', k: 60, days: 10, ph: 'اللهم اغفر لها وارحمها' });
+  as(0, { do: 'add', name: 'محمد بن سالم', g: 'm', days: 6, goal: 5000, sq: [['سبحان الله', 10], ['الحمد لله', 10], ['أستغفر الله', 10], ['اللهم اغفر له وارحمه', 10]] });
+  as(0, { do: 'add', name: 'فاطمة بنت علي', g: 'f', k: 60, days: 10 });
   as(0, { do: 'add', name: 'سعيد بن راشد', g: 'm' });
   const id = as(0, { do: 'me' }).state.active.id;
   [1, 2, 3, 4, 7, 8, 12, 18, 29, 30].forEach((j, k) => { as(k % 6, { do: 'take', id, j }); as(k % 6, { do: 'done', id, j }); });

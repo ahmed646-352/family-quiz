@@ -344,7 +344,7 @@ function myZ() { const z = load('zikr', { d: '', n: 0, all: 0 }), d = iso(Date.n
 const zikrLine = () => { const z = myZ(); return `سبّحت اليوم ${num(z.n)}${z.all > z.n ? `، ومنذ بدأت ${num(z.all)}` : ''}`; };
 const zikrAll = () => !sharedZ() ? '' : `مجموعنا كلنا ${num(state.z + waiting(ALL, 'z'))}${me ? '' : '. ادخل باسمك ليُضاف تسبيحك إليه'}`;
 function drawZikr() {
-  $('zikr').innerHTML = `<h2>التسبيح</h2><p>سبّح متى شئت، بلا ختمة ولا حجز.</p><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">بالترتيب: ${roundText(ROUND)}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="shareZ">انشر الرابط</button></div>`;
+  $('zikr').innerHTML = `<h2>التسبيح</h2><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">بالترتيب: ${roundText(ROUND)}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="shareZ">انشر الرابط</button></div>`;
 }
 function zikrBox() { bead = { id: ALL, n: load('beadAll', 0) }; beadBox('التسبيح'); }
 function tapBead() {

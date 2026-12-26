@@ -285,16 +285,15 @@ const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.
 function nameBox(mode, c) {
   const e = c || {}, g = e.g || 'm', cur = c && state.actives.some(x => x.id === c.id), q = c ? state.queue.findIndex(x => x.id === c.id) : -1;
   const opt = (list, sel) => list.map(([v, t]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${t}</option>`).join('');
-  const sq = e.sq || ROUND, amount = p => (sq.find(x => x[0] === p) || [])[1], extra = sq.find(x => !PHRASES.includes(x[0])) || ['', ''];
+  const sq = e.sq || ROUND;
   const more = mode === 'suggest' ? '' :
     (cur ? `<label>نختم قبل (اختياري)<input type="date" name="due" id="cdue" value="${e.due ? iso(e.due) : ''}"></label>`
       : `<label>التقسيم<select name="k" id="ck">${opt([[30, '٣٠ جزءًا'], [60, '٦٠ حزبًا (نصف جزء لكل قارئ)']], e.k || 30)}</select></label>
          <label>مدة الختمة بالأيام (اختياري)<input name="days" id="cdays" inputmode="numeric" maxlength="3" value="${e.d ? ar(e.d) : ''}" placeholder="مثال: ٧"></label>`) +
     `<label id="ddL"${g === 'k' ? ' hidden' : ''}>تاريخ الوفاة، لختمة تلقائية في ذكراها كل سنة (اختياري)<input type="date" name="dd" id="cdd" max="${iso(Date.now())}" value="${esc(e.dd || '')}"></label>
      <label>يُتاح الجزء لغيره بعد كم يوم بلا قراءة؟ (صفر: لا يُتاح تلقائيًا)<input name="w" id="cw" inputmode="numeric" maxlength="2" value="${ar(e.w ?? 5)}"></label>
-     <fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. اترك العدد فارغًا لما لا تريده.</p>
-     ${PHRASES.map((p, i) => `<label class="dz"><span>${p}</span><input name="q${i}" id="cq${i}" inputmode="numeric" maxlength="4" value="${ar(amount(p) || '')}"></label>`).join('')}
-     <div class="dz"><input name="qt" id="cqt" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه" value="${esc(extra[0])}"><input name="qn" id="cqn" inputmode="numeric" maxlength="4" aria-label="عدد الذكر الآخر" value="${ar(extra[1])}"></div></fieldset>
+     <fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده.</p>
+     ${rowsEditor(sq, PHRASES)}</fieldset>
      <label>هدف المسبحة (صفر لإخفائها)<input name="goal" id="cgoal" inputmode="numeric" maxlength="8" value="${ar(e.goal ?? 10000)}"></label>`;
   box(`<h2>${{ add: 'ختمة جديدة', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
     <form><label>نوع الختمة<select name="g" id="cg">${opt([['k', 'ختمة عامة، بدون صدقة عن أحد'], ['m', 'صدقة عن المرحوم'], ['f', 'صدقة عن المرحومة'], ['n', 'صدقة، بدون لقب']].slice(mode === 'suggest' ? 1 : 0), g)}</select></label>
@@ -312,7 +311,7 @@ function nameBox(mode, c) {
   $('cg').onchange = kind; kind();
   onForm(async v => {
     if (v.due !== undefined) v.due = v.due ? new Date(v.due + 'T23:59:59').getTime() : 0;
-    if (v.qt !== undefined) { v.sq = PHRASES.map((p, i) => [p, v['q' + i]]).concat([[v.qt, v.qn]]); for (const k in v) if (/^q(\d+|t|n)$/.test(k)) delete v[k]; }
+    if ($('rl')) { v.sq = readRows(); if (v.sq.length > 10) return 'أقصى عدد للأذكار ١٠، اترك بعضها فارغًا'; }
     const r = await call({ do: mode === 'edit' ? 'rename' : mode, id: c && c.id, ...v });
     if (r.error) return r.error;
     shutBox(); toast(mode === 'suggest' ? 'وصل طلبك إلى المشرف' : mode === 'edit' ? 'حُفظ التعديل' : 'أُضيف الاسم');
@@ -349,15 +348,13 @@ function drawZikr() {
 /** ترتيب الأذكار وأعدادها كما اختارها القارئ لنفسه على هذا الجهاز. */
 const myRound = () => { const l = load('round', null); return Array.isArray(l) && l.length ? l : ROUND; };
 const roundRow = (t, n) => `<li class="rr"><button type="button" data-mv="-1" aria-label="قدّم ${esc(t)}">▲</button><button type="button" data-mv="1" aria-label="أخّر ${esc(t)}">▼</button><span>${esc(t)}</span><input inputmode="numeric" maxlength="4" aria-label="عدد ${esc(t)}" value="${n ? ar(n) : ''}"></li>`;
+/** قائمة أذكار تُرتَّب بالأسهم، ويُضاف إليها. للمسبحة العامة ولنموذج الختمة. */
+const rowsEditor = (sq, all) => `<ul id="rl">${sq.map(x => roundRow(...x)).join('')}${all.filter(p => !sq.some(x => x[0] === p)).map(p => roundRow(p, 0)).join('')}</ul>
+    <div class="dz"><input id="newz" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه"><button type="button" data-do="roundAdd">أضف</button></div><p id="newE" role="alert"></p>`;
+const readRows = () => [...$('rl').children].map(li => [li.querySelector('span').textContent, Math.min(1000, Math.round(Number(digits_(li.querySelector('input').value))) || 0)]).filter(x => x[1] > 0);
 function roundBox() {
-  const sq = myRound(), rest = PHRASES.slice(0, 7).filter(p => !sq.some(x => x[0] === p));
-  box(`<h2>رتّب الأذكار</h2><p class="soft">السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده. يتغيّر الترتيب عندك وحدك.</p><form><ul id="rl">${sq.map(x => roundRow(...x)).join('')}${rest.map(p => roundRow(p, 0)).join('')}</ul>
-    <div class="dz"><input id="newz" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه"><button type="button" data-do="roundAdd">أضف</button></div><p class="err" role="alert"></p><button class="main">احفظ الترتيب</button></form><button type="button" data-do="roundReset">أعد الترتيب الأصلي</button>`);
-  onForm(async () => {
-    const l = [...$('rl').children].map(li => [li.querySelector('span').textContent, Math.min(1000, Math.round(Number(digits_(li.querySelector('input').value))) || 0)]).filter(x => x[1] > 0);
-    if (!l.length) return 'اكتب عددًا لذكر واحد على الأقل';
-    saveRound(l);
-  });
+  box(`<h2>رتّب الأذكار</h2><p class="soft">السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده. يتغيّر الترتيب عندك وحدك.</p><form>${rowsEditor(myRound(), PHRASES.slice(0, 7))}<p class="err" role="alert"></p><button class="main">احفظ الترتيب</button></form><button type="button" data-do="roundReset">أعد الترتيب الأصلي</button>`);
+  onForm(async () => { const l = readRows(); if (!l.length) return 'اكتب عددًا لذكر واحد على الأقل'; saveRound(l); });
 }
 function saveRound(l) { keep('round', l); keep('beadAll', 0); drawZikr(); shutBox(); toast('حُفظ ترتيب الأذكار'); }
 function moveRow(b) {
@@ -367,7 +364,7 @@ function moveRow(b) {
   b.focus(); li.scrollIntoView({ block: 'nearest' });
 }
 function addRow() {
-  const t = text_($('newz').value, 60), er = $('box').querySelector('.err');
+  const t = text_($('newz').value, 60), er = $('newE');
   if (!t) return $('newz').focus();
   if ([...$('rl').children].some(li => li.querySelector('span').textContent === t)) { er.textContent = 'هذا الذكر موجود في القائمة'; return; }
   er.textContent = ''; $('newz').value = '';
@@ -839,6 +836,8 @@ async function finish(n) {
   if (c) return pastBox(c, true, r.started);
   shutBox(); toast(`تقبّل الله منك. اكتمل ${juzNo(n)}`);
 }
+// «إدخال» في خانة الذكر الجديد يضيفه، ولا يحفظ النموذج كله
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'newz') { e.preventDefault(); addRow(); } });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, id = state && state.active && state.active.id;

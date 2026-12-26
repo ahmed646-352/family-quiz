@@ -344,7 +344,34 @@ function myZ() { const z = load('zikr', { d: '', n: 0, all: 0 }), d = iso(Date.n
 const zikrLine = () => { const z = myZ(); return `سبّحت اليوم ${num(z.n)}${z.all > z.n ? `، ومنذ بدأت ${num(z.all)}` : ''}`; };
 const zikrAll = () => !sharedZ() ? '' : `مجموعنا كلنا ${num(state.z + waiting(ALL, 'z'))}${me ? '' : '. ادخل باسمك ليُضاف تسبيحك إليه'}`;
 function drawZikr() {
-  $('zikr').innerHTML = `<h2>التسبيح</h2><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">بالترتيب: ${roundText(ROUND)}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="shareZ">انشر الرابط</button></div>`;
+  $('zikr').innerHTML = `<h2>التسبيح</h2><p><b>${zikrLine()}</b></p>${sharedZ() ? `<p>${zikrAll()}</p>` : ''}<p class="soft">${myRound().length > 1 ? 'بالترتيب: ' : ''}${roundText(myRound())}</p><div class="row"><button class="main" data-do="zikr">ابدأ التسبيح</button><button data-do="round">رتّب الأذكار</button><button data-do="shareZ">انشر الرابط</button></div>`;
+}
+/** ترتيب الأذكار وأعدادها كما اختارها القارئ لنفسه على هذا الجهاز. */
+const myRound = () => { const l = load('round', null); return Array.isArray(l) && l.length ? l : ROUND; };
+const roundRow = (t, n) => `<li class="rr"><button type="button" data-mv="-1" aria-label="قدّم ${esc(t)}">▲</button><button type="button" data-mv="1" aria-label="أخّر ${esc(t)}">▼</button><span>${esc(t)}</span><input inputmode="numeric" maxlength="4" aria-label="عدد ${esc(t)}" value="${n ? ar(n) : ''}"></li>`;
+function roundBox() {
+  const sq = myRound(), rest = PHRASES.slice(0, 7).filter(p => !sq.some(x => x[0] === p));
+  box(`<h2>رتّب الأذكار</h2><p class="soft">السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده. يتغيّر الترتيب عندك وحدك.</p><form><ul id="rl">${sq.map(x => roundRow(...x)).join('')}${rest.map(p => roundRow(p, 0)).join('')}</ul>
+    <div class="dz"><input id="newz" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه"><button type="button" data-do="roundAdd">أضف</button></div><p class="err" role="alert"></p><button class="main">احفظ الترتيب</button></form><button type="button" data-do="roundReset">أعد الترتيب الأصلي</button>`);
+  onForm(async () => {
+    const l = [...$('rl').children].map(li => [li.querySelector('span').textContent, Math.min(1000, Math.round(Number(digits_(li.querySelector('input').value))) || 0)]).filter(x => x[1] > 0);
+    if (!l.length) return 'اكتب عددًا لذكر واحد على الأقل';
+    saveRound(l);
+  });
+}
+function saveRound(l) { keep('round', l); keep('beadAll', 0); drawZikr(); shutBox(); toast('حُفظ ترتيب الأذكار'); }
+function moveRow(b) {
+  const li = b.closest('li'), up = b.dataset.mv < 0, to = up ? li.previousElementSibling : li.nextElementSibling;
+  if (!to) return;
+  up ? to.before(li) : to.after(li);
+  b.focus(); li.scrollIntoView({ block: 'nearest' });
+}
+function addRow() {
+  const t = text_($('newz').value, 60), er = $('box').querySelector('.err');
+  if (!t) return $('newz').focus();
+  if ([...$('rl').children].some(li => li.querySelector('span').textContent === t)) { er.textContent = 'هذا الذكر موجود في القائمة'; return; }
+  er.textContent = ''; $('newz').value = '';
+  $('rl').insertAdjacentHTML('beforeend', roundRow(t, 10)); $('rl').lastElementChild.scrollIntoView({ block: 'nearest' });
 }
 function zikrBox() { bead = { id: ALL, n: load('beadAll', 0) }; beadBox('التسبيح'); }
 function tapBead() {
@@ -376,7 +403,7 @@ function where(sq, n) {
   return { i, n };
 }
 let bead = null; // المسبحة المفتوحة
-const beadSq = () => !bead ? null : bead.id === ALL ? ROUND : state.active && state.active.id === bead.id ? state.active.sq : null;
+const beadSq = () => !bead ? null : bead.id === ALL ? myRound() : state.active && state.active.id === bead.id ? state.active.sq : null;
 function paintTap() {
   const el = $('beadN'), sq = beadSq();
   if (!el || !sq) return;
@@ -830,6 +857,10 @@ document.addEventListener('click', async e => {
   else if (d.bead) tapBead();
   else if (d.do === 'tasbih') tasbihBox();
   else if (d.do === 'zikr') zikrBox();
+  else if (d.do === 'round') roundBox();
+  else if (d.do === 'roundAdd') addRow();
+  else if (d.do === 'roundReset') saveRound(null);
+  else if (d.mv) moveRow(b);
   else if (d.do === 'shareZ') shareLink('المسبحة', 'سبّح معنا، والموقع يعدّ لك:', 'tasbih');
   else if (d.do === 'asks') asksBox();
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));

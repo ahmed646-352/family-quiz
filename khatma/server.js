@@ -11,7 +11,7 @@ var SURAHS_QUICK = ['36', '67', '112'];
 var PHRASES = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'أستغفر الله', 'سبحان الله وبحمده', 'اللهم صلِّ على محمد', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها'];
 var ROUND = [[PHRASES[0], 10], [PHRASES[1], 10], [PHRASES[2], 10], [PHRASES[3], 10], [PHRASES[4], 10]]; // دورة المسبحة المعتادة
 var FREE = 0, READING = 1, DONE = 2;
-var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, KEEP_DONE = 100, DAY = 86400000;
+var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, KEEP_DONE = 100, WAIT = 5, DAY = 86400000;
 
 function firstPage_(c, i) { return (c.k === 60 ? HFIRST : FIRST)[i]; }
 function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
@@ -49,7 +49,7 @@ function doPost(e) {
     var hit = cache.get('state');
     if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
   }
-  outbox_ = [];
+  outbox_ = []; viewer_ = null;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return reply_({ error: 'الموقع مزدحم، حاول بعد لحظات' });
   var answer;
@@ -60,6 +60,7 @@ function doPost(e) {
     if (db.commit()) cache.remove('state');
     // عند الخطأ أيضًا نعيد الحالة الحالية حتى تتحدّث شاشة القارئ
     out.state = publicState_(db);
+    if (viewer_) out.places = places_(db, viewer_);
     var plain = JSON.stringify({ state: out.state });
     if (plain.length < 45000) cache.put('state', plain, 300);
     answer = out;
@@ -123,6 +124,26 @@ function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p);
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
 function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active'; }); }
+var viewer_ = null; // صاحب الطلب بعد التحقق من دخوله
+/** موضع التوقف ووقت القراءة لا يراهما إلا صاحب الجزء والمشرف: [الختمة، الجزء، القارئ، صفحة، آية، وقت]. */
+function places_(db, u) {
+  var p = [];
+  actives_(db).forEach(function (c) { c.j.forEach(function (x, i) { if (x[0] === READING && (u.a || x[1] === u.id)) p.push([c.id, i + 1, x[1], x[2], x[3], x[4]]); }); });
+  return { p: p, lost: (u.lost || []).filter(function (l) { var c = db.rows['c:' + l[0]]; return c && c.st === 'active' && c.j[l[1] - 1][0] === FREE; }) };
+}
+function wait_(c) { return c.w === undefined ? WAIT : c.w; }
+/** جزء لم يتحرك أيامًا يعود متاحًا من موضع توقفه، ويُنبَّه صاحبه إذا فتح الموقع. */
+function expire_(db, now) {
+  actives_(db).forEach(function (c) {
+    if (!wait_(c)) return;
+    c.j.forEach(function (x, i) {
+      if (x[0] !== READING || now - x[4] < wait_(c) * DAY) return;
+      var u = db.rows['u:' + x[1]];
+      if (u) u.lost = (u.lost || []).concat([[c.id, i + 1]]).slice(-5);
+      release_(x, now);
+    });
+  });
+}
 function startNext_(db, now) {
   var c = people_(db).filter(function (c) { return c.st === 'queue'; })[0];
   if (c) start_(c, now);
@@ -157,7 +178,7 @@ function anniversaries_(db, now) {
     c.ay = y;
     if (c.st !== 'done') return; // ختمته جارية أو قادمة أصلًا
     var id = rand_().slice(0, 8), n = { id: id, st: 'queue', o: Math.min.apply(null, all.map(function (x) { return x.o; })) - 1, yr: 1 };
-    ['n', 'g', 'k', 'd', 'goal', 'sq', 'dd', 'ay'].forEach(function (f) { if (c[f] !== undefined) n[f] = c[f]; });
+    ['n', 'g', 'k', 'd', 'w', 'goal', 'sq', 'dd', 'ay'].forEach(function (f) { if (c[f] !== undefined) n[f] = c[f]; });
     db.rows['c:' + id] = n;
     delete c.dd; delete c.ay; // انتقل الموعد إلى الختمة الجديدة
   });
@@ -171,6 +192,7 @@ function fields_(c, q, now) {
   if (c.st !== 'active' && q.k) c.k = Number(q.k) === 60 ? 60 : 30;
   if (q.days !== undefined) c.d = Math.min(365, Math.max(0, Math.round(Number(digits_(q.days))) || 0));
   if (q.due !== undefined) { var t = Number(q.due) || 0; c.due = t > c.b && t < now + 3 * 365 * DAY ? t : 0; }
+  if (q.w !== undefined) c.w = Math.min(60, Math.max(0, Math.round(Number(digits_(q.w))) || 0));
   if (q.goal !== undefined) c.goal = Math.min(10000000, Math.max(0, Math.round(Number(digits_(q.goal))) || 0));
   if (Array.isArray(q.sq)) {
     var sq = q.sq.slice(0, 10).map(function (x) { return [text_(x && x[0], 60), Math.min(1000, Math.round(Number(digits_(x && x[1]))) || 0)]; })
@@ -190,12 +212,13 @@ function publicState_(db) {
   var who = function (id) { var u = db.rows['u:' + id]; return !u ? 'قارئ' : u.v ? 'فاعل خير' : u.n; };
   var team = function (ids) { return ids.map(who).filter(function (n, i, l) { return l.indexOf(n) === i; }); };
   var all = people_(db), brief = function (c) {
-    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
+    return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, w: wait_(c), due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
   };
   var full = function (a) {
     var act = brief(a);
     act.b = a.b;
     act.j = a.j.map(function (x) {
+      if (x[0] === READING) return { s: x[0], u: x[1], n: who(x[1]), p: 0, a: '', t: 0, c: team(x[5]) };
       return { s: x[0], u: x[1], n: x[1] ? who(x[1]) : '', p: x[2], a: x[3], t: x[4], c: team(x[5]) };
     });
     return act;
@@ -215,6 +238,7 @@ function publicState_(db) {
 function me_(u) { return { uid: u.id, name: u.n, admin: !!u.a, count: u.c, hide: !!u.v, read: u.rd || null }; }
 
 function handle_(db, q, now) {
+  expire_(db, now);
   anniversaries_(db, now);
   if (q.do === 'state') return {};
   if (q.do === 'enter') return enter_(db, q, now);
@@ -236,12 +260,14 @@ function handle_(db, q, now) {
 
   var u = db.rows['u:' + q.uid], th = q.token && hash_(String(q.token));
   if (!u || !th || u.t.indexOf(th) < 0 || u.x) fail_('سجّل دخولك من جديد', 'auth');
+  viewer_ = u;
   var me = function () { return me_(u); };
 
   if (q.do === 'me') return { me: me() };
   if (q.do === 'out') { u.t = u.t.filter(function (t) { return t !== th; }); return {}; }
   if (['take', 'save', 'done', 'leave', 'free'].indexOf(q.do) >= 0) return juz_(db, q, now, u, me);
 
+  if (q.do === 'seen') { delete u.lost; return {}; }
   if (q.do === 'read') {
     var k = Math.round(Number(q.k)), at = Math.min(now, Math.round(Number(q.t)) || 0);
     if (!(k >= 1001 && k <= 114006)) fail_('الموضع غير صحيح', 'bad');
@@ -365,6 +391,7 @@ function enter_(db, q, now) {
     if (u.x) fail_('هذا الحساب موقوف، تواصل مع المشرف');
     u.f = 0; u.q = 0; delete u.np;
   }
+  viewer_ = u;
   var token = rand_() + rand_();
   u.t = u.t.concat(hash_(token)).slice(-4);
   return { token: token, me: me_(u) };

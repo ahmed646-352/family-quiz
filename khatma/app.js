@@ -58,6 +58,14 @@ function select(id) { pick = id; choose(); draw(); $('top').scrollIntoView(); }
 const link = c => location.href.split(/[?#]/)[0] + (c && LIVE ? '?k=' + c.id : '');
 
 /* ---------- الاتصال ---------- */
+let at = null; // مواضع لا يراها إلا صاحبها والمشرف
+function addPlaces() {
+  if (!me || !at) return;
+  for (const [id, j, u, p, a, t] of at.p) {
+    const c = state.actives.find(c => c.id === id), x = c && c.j[j - 1];
+    if (x && x.s === 1 && x.u === u && (me.admin || u === me.uid)) Object.assign(x, { p, a, t });
+  }
+}
 async function call(req) {
   const body = { ...req };
   if (me && !['state', 'enter', 'forgot', 'asked'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
@@ -66,9 +74,10 @@ async function call(req) {
     try { r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); }
     catch { r = { error: 'لا يوجد اتصال، حاول مرة أخرى', offline: true }; }
   } else r = demoCall(body);
-  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; choose(r.closed ? null : old); draw(); }
+  if (r.places) at = r.places;
+  if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; addPlaces(); choose(r.closed ? null : old); draw(); }
   if (r.me && me && r.me.uid === me.uid) { Object.assign(me, r.me); keep('me', me); syncQ(r.me.read); draw(); }
-  if (r.code === 'auth') { me = null; keep('me', null); draw(); }
+  if (r.code === 'auth') { me = null; at = null; keep('me', null); draw(); }
   return r;
 }
 /** أمر من زر: يمنع الضغط المكرر ويعرض الخطأ. */
@@ -93,12 +102,35 @@ function shareText() {
 }
 const wa = (t, label) => `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${label}</a>`;
 
+/** بعد كم يوم بلا قراءة ننبّه: قبل إتاحة الجزء لغيره بيومين. */
+const lateFor = (c, x) => c.w && x.t && Date.now() - x.t >= Math.max(1, c.w - 2) * 864e5;
+function drawLate() {
+  const h = [], unitOf = c => c.k === 60 ? 'الحزب' : 'الجزء', of = c => `${esc(title(c))}`;
+  if (me) for (const c of state.actives) c.j.forEach((x, i) => {
+    if (x.s !== 1 || x.u !== me.uid || !lateFor(c, x)) return;
+    const left = Math.max(1, Math.ceil(c.w - (Date.now() - x.t) / 864e5)), k = `${c.id}/${i + 1}`;
+    h.push(`<div><p><b>${unitOf(c)} ${ar(i + 1)} ينتظرك</b>، ختمة ${of(c)}. آخر قراءة ${ago(x.t)}، ويصبح متاحًا لغيرك بعد ${count(left, 'يوم', 'يومين', 'أيام', 'يومًا')}.</p><div class="row"><button class="main" data-late="read/${k}">أكمل القراءة</button><button data-late="keep/${k}">ما زلت أقرؤه</button><button data-late="leave/${k}">اتركه لغيري</button></div></div>`);
+  });
+  if (me && at) for (const [id, j] of at.lost) {
+    const c = state.actives.find(c => c.id === id);
+    if (c && c.j[j - 1].s === 0) h.push(`<div><p><b>أصبح ${unitOf(c)} ${ar(j)} متاحًا لغيرك</b>، ختمة ${of(c)}، لأنه بقي أيامًا بلا قراءة. موضع توقفك محفوظ.</p><div class="row"><button class="main" data-late="again/${id}/${j}">احجزه من جديد</button><button data-do="seen">حسنًا</button></div></div>`);
+  }
+  $('late').hidden = !h.length; $('late').firstElementChild.innerHTML = h.join('');
+}
+async function lateDo([what, id, j]) {
+  select(id); j = +j;
+  if (what === 'read') return openReader(j);
+  if (what === 'again') return take(j);
+  if (what === 'leave') return ask(`تترك ${juzNo(j)}؟`, 'يبقى موضع توقفك محفوظًا ليكمل منه قارئ آخر.', `data-left="${j}"`, 'نعم، اتركه');
+  const x = state.active.j[j - 1];
+  await act({ do: 'save', id, j, p: x.p, a: x.a }, 'أبقيناه معك، أعانك الله');
+}
 function draw() {
   if (!state) return;
   const a = state.active, admin = me && me.admin;
   $('tabs').hidden = state.actives.length < 2;
   $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
-  drawCard();
+  drawCard(); drawLate();
   $('who').textContent = me ? me.name : 'دخول';
   const todo = admin ? state.asks + state.forgot : 0;
   $('todo').hidden = !todo;
@@ -106,7 +138,7 @@ function draw() {
   $('todoA').hidden = !state.asks; $('todoA').textContent = `طلبات ختمة (${ar(state.asks || 0)})`;
   if (a) {
     const my = me ? a.j.findIndex(x => x.s === 1 && x.u === me.uid) : -1;
-    const d = a.j.filter(x => x.s === 2).length, all = a.j.reduce((s, x, i) => s + readPages(x, i), 0), tot = a.j.reduce((s, x, i) => s + pages(i), 0);
+    const d = a.j.filter(x => x.s === 2).length, all = a.j.reduce((s, x, i) => s + (x.s === 2 ? pages(i) : 0), 0), tot = a.j.reduce((s, x, i) => s + pages(i), 0);
     $('sum').innerHTML = `<p>${a.g === 'k' ? 'نختم القرآن معًا' : a.yr ? 'في ذكرى الوفاة، نختم القرآن صدقةً عن' : 'نختم القرآن صدقةً عن'}</p><h1>${esc(title(a))}</h1>
       <div class="track"><i style="width:${all / tot * 100}%"></i></div>
       <p>اكتمل ${ar(d)} من ${ofAll()}</p>${a.due ? `<p><b>${dueLine(a)}</b></p>` : ''}
@@ -114,7 +146,7 @@ function draw() {
     $('grid').className = half() ? 'h' : '';
     $('grid').innerHTML = a.j.map((x, i) => {
       const mine = me && x.u === me.uid && x.s === 1, label = x.s === 2 ? 'اكتمل' : x.s === 1 ? (mine ? 'معك' : x.n) : x.p > first(i) ? 'يُكمَل' : 'متاح';
-      const full = x.s === 2 ? `اكتمل، ${x.n}` : x.s === 1 ? `يقرؤه ${x.n}، وقف عند ${stop(x)}` : x.p > first(i) ? `متاح، يُكمل من ${stop(x)}` : 'متاح';
+      const full = x.s === 2 ? `اكتمل، ${x.n}` : x.s === 1 ? `يقرؤه ${x.n}` + (x.p ? `، وقف عند ${stop(x)}` : '') : x.p > first(i) ? `متاح، يُكمل من ${stop(x)}` : 'متاح';
       return `<button class="s${x.s}" data-juz="${i + 1}" aria-label="${esc(juzNo(i + 1) + '، ' + full)}"><em>${x.s < 2 ? `<i style="height:${readPages(x, i) / pages(i) * 100}%"></i>` : ''}<b>${ar(i + 1)}</b></em><span>${esc(label)}</span></button>`;
     }).join('');
   } else {
@@ -131,8 +163,8 @@ function draw() {
 
   const now = J.filter(x => x.s === 1 && !(me && x.u === me.uid)), left = J.filter(x => x.s === 0 && x.p > first(x.i));
   $('now').hidden = !now.length && !left.length;
-  $('now').innerHTML = '<h2>أين توقف القرّاء</h2><ul>' +
-    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(x.n)}</b><small>${stop(x)}</small></div><div>${juzNo(x.i + 1)}<small>${ago(x.t)}</small></div></li>`).join('') +
+  $('now').innerHTML = `<h2>${admin ? 'أين توقف القرّاء' : 'من يقرأ معنا'}</h2>${admin ? '<p class="soft">الصفحة والوقت تراهما أنت وصاحب الجزء فقط.</p>' : ''}<ul>` +
+    now.sort((x, y) => y.t - x.t).map(x => `<li><div><b>${esc(x.n)}</b>${x.p ? `<small>${stop(x)}</small>` : ''}</div><div>${juzNo(x.i + 1)}${x.t ? `<small>${ago(x.t)}${lateFor(a, x) ? '، متأخر' : ''}</small>` : ''}</div></li>`).join('') +
     left.map(x => `<li><div><b>${juzNo(x.i + 1)} ينتظر من يكمله</b><small>من ${stop(x)}</small></div><button data-juz="${x.i + 1}">أكمله</button></li>`).join('') + '</ul>';
 
   $('extra').hidden = !a;
@@ -182,7 +214,7 @@ function enterForm(create, name = '') {
     const r = await call({ do: 'enter', name: v.name, pin: v.pin, hide: !!v.hide, create });
     if (r.error) return r.error;
     if (r.fresh) return 'لا يوجد حساب بهذا الاسم. تأكد من كتابته، أو ارجع واختر «قارئ جديد»';
-    me = { ...r.me, token: r.token }; keep('me', me); joinQ(r.me.read); asked = null; keep('asked', null); notice(); draw(); shutBox();
+    me = { ...r.me, token: r.token }; keep('me', me); addPlaces(); joinQ(r.me.read); asked = null; keep('asked', null); notice(); draw(); shutBox();
     toast(me.admin && create ? `أهلًا ${me.name}، أنت المشرف` : `أهلًا ${me.name}`);
     if (after) { const f = after; after = null; f(); }
   });
@@ -230,7 +262,7 @@ function juzBox(n) {
   const adm = me && me.admin && (x.s === 2 || x.s === 1 && !mine)
     ? `<button type="button" class="danger" data-free="${n}">${x.s === 2 ? 'أعد فتحه (للمشرف)' : 'حرّره لقارئ آخر (للمشرف)'}</button>` : '';
   if (x.s === 2) return box(`${head}<p>اكتمل بقراءة <b>${esc(x.n)}</b>، ${ago(x.t)}.</p>${team}${adm}`);
-  if (x.s === 1 && !mine) return box(`${head}<p>يقرؤه <b>${esc(x.n)}</b>، ووقف عند ${stop(x)}، ${ago(x.t)}.</p>${team}${adm}`);
+  if (x.s === 1 && !mine) return box(`${head}<p>يقرؤه <b>${esc(x.n)}</b>${x.p ? `، ووقف عند ${stop(x)}، ${ago(x.t)}` : ''}.</p>${team}${adm}`);
   if (x.s === 0 || mine) fetchJuz(half() ? Math.ceil(n / 2) : n); // يُجهَّز أثناء قراءة النافذة
   if (x.s === 0) return box(`${head}<p>${x.p > first(i) ? `قُرئ بعضه، وتكمله من ${stop(x)}.` : 'متاح للقراءة.'}</p>${team}<button type="button" class="main" data-take="${n}">احجزه وابدأ القراءة</button><button type="button" data-take="${n}" data-paper="1">احجزه، وأقرأ من مصحفي</button>`);
   let o = ''; for (let p = first(i); p <= last(i); p++) o += `<option value="${p}"${p === x.p ? ' selected' : ''}>صفحة ${ar(p)}</option>`;
@@ -258,6 +290,7 @@ function nameBox(mode, c) {
       : `<label>التقسيم<select name="k" id="ck">${opt([[30, '٣٠ جزءًا'], [60, '٦٠ حزبًا (نصف جزء لكل قارئ)']], e.k || 30)}</select></label>
          <label>مدة الختمة بالأيام (اختياري)<input name="days" id="cdays" inputmode="numeric" maxlength="3" value="${e.d ? ar(e.d) : ''}" placeholder="مثال: ٧"></label>`) +
     `<label id="ddL"${g === 'k' ? ' hidden' : ''}>تاريخ الوفاة، لختمة تلقائية في ذكراها كل سنة (اختياري)<input type="date" name="dd" id="cdd" max="${iso(Date.now())}" value="${esc(e.dd || '')}"></label>
+     <label>يُتاح الجزء لغيره بعد كم يوم بلا قراءة؟ (صفر: لا يُتاح تلقائيًا)<input name="w" id="cw" inputmode="numeric" maxlength="2" value="${ar(e.w ?? 5)}"></label>
      <fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. اترك العدد فارغًا لما لا تريده.</p>
      ${PHRASES.map((p, i) => `<label class="dz"><span>${p}</span><input name="q${i}" id="cq${i}" inputmode="numeric" maxlength="4" value="${ar(amount(p) || '')}"></label>`).join('')}
      <div class="dz"><input name="qt" id="cqt" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه" value="${esc(extra[0])}"><input name="qn" id="cqn" inputmode="numeric" maxlength="4" aria-label="عدد الذكر الآخر" value="${ar(extra[1])}"></div></fieldset>
@@ -743,6 +776,8 @@ document.addEventListener('click', async e => {
   else if (d.do === 'asks') asksBox();
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));
   else if (d.do === 'hide') { await act({ do: 'hide', hide: !me.hide }, me.hide ? 'سيظهر اسمك للقرّاء' : 'ستظهر باسم «فاعل خير»') && shutBox(); }
+  else if (d.late) lateDo(d.late.split('/'));
+  else if (d.do === 'seen') act({ do: 'seen' });
   else if (d.do === 'quran') openQuran();
   else if (d.do === 'toc') tocBox();
   else if (d.toc) { tocBy = d.toc; tocBox(); }
@@ -774,7 +809,7 @@ document.addEventListener('click', async e => {
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');
   else if (d.do === 'users') usersBox();
-  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); draw(); shutBox(); }
+  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); draw(); shutBox(); }
   else if (d.do === 'copy') { try { await navigator.clipboard.writeText(shareText()); toast('نُسخت الدعوة'); } catch { toast('تعذّر النسخ، استخدم زر الواتساب'); } }
   else if (d.do === 'any') {
     const J = state.active.j, i = J.findIndex((x, i) => x.s === 0 && x.p > first(i)), k = i >= 0 ? i : J.findIndex(x => x.s === 0);
@@ -785,7 +820,7 @@ document.addEventListener('click', async e => {
 
 /* ---------- البداية ---------- */
 const typing = () => $('dlg').open || !$('reader').hidden;
-async function refresh() { checkAsked(); const r = await call({ do: 'state' }); if (r.error && !state) $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; }
+async function refresh() { checkAsked(); const r = await call({ do: me && me.admin ? 'me' : 'state' }); if (r.error && !state) $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; }
 (async () => {
   if (location.hash === '#read') history.replaceState(null, '', location.pathname + location.search);
   if (!LIVE) { $('demo').hidden = false; seedDemo(); }

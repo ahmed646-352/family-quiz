@@ -64,3 +64,7 @@
 - صفحات المصحف المطبوع (`mushaf/1405` و`mushaf/1441`) وخطوطها: من [quran-madina-html](https://github.com/tarekeldeeb/quran-madina-html) (رخصة وقف العامة 2.0)، والخطوط من [DigitalKhatt](https://github.com/DigitalKhatt/digitalkhatt.org) (SIL OFL 1.1). قورن نصها آليًا بنص الأجزاء هنا.
 - الصفحات والأجزاء: [quran-meta](https://www.npmjs.com/package/quran-meta).
 - الخطوط: Amiri Quran وIBM Plex Sans Arabic (رخصة SIL OFL 1.1).
+
+## عند كل تعديل في ملفات js
+
+ارفع الرقم في `?v=` داخل `index.html`، وإلا بقيت النسخة القديمة عند الزوار نحو ١٠ دقائق.

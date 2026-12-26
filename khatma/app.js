@@ -141,14 +141,14 @@ function draw() {
   if (a) {
     const t = shown(a);
     $('extra').innerHTML = `<div><h2>ورد سريع ${a.g === 'k' ? '' : 'صدقةً عن ' + esc(a.n)}</h2><ul>${QUICK.map(([k, n, w]) => `<li><div><b>سورة ${n}</b><small>${t[k] ? 'قُرئت ' + times(t[k]) : 'كن أول من يقرؤها'}</small></div><button data-surah="${k}">${w}</button></li>`).join('')}</ul></div>` +
-      (a.goal ? `<div><h2>المسبحة الجماعية</h2><p>${roundText(a.sq)}</p><div class="track in"><i style="width:${Math.min(100, t.z / a.goal * 100)}%"></i></div><p>${num(t.z)} من ${num(a.goal)}${t.z >= a.goal ? '، بلغنا الهدف والحمد لله' : ''}</p><button class="main" data-do="tasbih">سبّح معنا</button></div>` : '');
+      (a.goal ? `<div><h2>نسبّح معًا</h2><p>هدفنا كلنا ${num(a.goal)} تسبيحة. كل ضغطة منك تُضاف إلى عدّاد الجميع.</p><div class="track in"><i style="width:${Math.min(100, t.z / a.goal * 100)}%"></i></div><p><b>${t.z >= a.goal ? `بلغنا الهدف والحمد لله، وعددنا ${num(t.z)}` : `سبّحنا ${num(t.z)}، وبقي ${num(a.goal - t.z)}`}</b></p><p class="soft">${a.sq.length > 1 ? 'بالترتيب: ' : ''}${roundText(a.sq)}</p><button class="main" data-do="tasbih">ابدأ التسبيح</button></div>` : '');
   }
 
-  $('own').innerHTML = `<h2>أنشئ ختمتك وانشر رابطها</h2><p>لقراءة القرآن فقط، أو صدقةً عمّن تحب. لا تنتظر موافقة، ولا تظهر إلا لمن ترسل له رابطها.</p><button class="main" data-do="open">أنشئ ختمة</button>`;
+  $('own').innerHTML = `<h2>ختمة خاصة بأهلك أو أصحابك</h2><p>تريد ختمة لمجموعتك وحدها؟ اكتب اسمها وأرسل رابطها لهم. كل واحد يفتح الرابط ويختار جزءًا يقرؤه، ولا يراها غيركم.</p><button class="main" data-do="open">ابدأ ختمة لمجموعتي</button>`;
   $('queue').innerHTML = '<h2>الختمات القادمة</h2>' + (state.queue.length
     ? '<ul>' + state.queue.map((c, i) => `<li><div><b>${esc(title(c))}</b>${[i ? '' : 'تبدأ فور اكتمال ختمة جارية', c.yr && 'ذكرى سنوية', c.k === 60 && 'بالأحزاب'].filter(Boolean).map(x => `<small>${x}</small>`).join('')}</div>${admin ? `<button data-name="${c.id}">تعديل</button>` : ''}</li>`).join('') + '</ul>'
     : '<p class="soft">لا توجد أسماء في الانتظار.</p>') +
-    (admin ? '<div class="row"><button data-do="add">أضف اسمًا</button>' + (state.asks ? `<button class="main" data-do="asks">اقتراحات القرّاء (${ar(state.asks)})</button>` : '') + (a ? `<button data-name="${a.id}">عدّل الختمة المعروضة</button>` : '') + (state.forgot ? `<button class="main" data-do="users">القرّاء (${ar(state.forgot)} نسي رقمه)</button>` : '<button data-do="users">القرّاء</button>') + '</div>' : '<div class="row"><button data-do="suggest">اطلب ختمة لمتوفاك</button></div>');
+    (admin ? '<div class="row"><button data-do="add">أضف اسمًا</button>' + (state.asks ? `<button class="main" data-do="asks">اقتراحات القرّاء (${ar(state.asks)})</button>` : '') + (a ? `<button data-name="${a.id}">عدّل الختمة المعروضة</button>` : '') + (state.forgot ? `<button class="main" data-do="users">القرّاء (${ar(state.forgot)} نسي رقمه)</button>` : '<button data-do="users">القرّاء</button>') + '</div>' : '<p class="soft">تحب أن يختم الجميع لمتوفاك؟ أرسل اسمه، ويظهر هنا بعد موافقة المشرف.</p><div class="row"><button data-do="suggest">اطلب ختمة لمتوفاك</button></div>');
   $('past').innerHTML = '<h2>ختمات اكتملت</h2>' + (state.done.length
     ? '<ul>' + state.done.map(c => `<li><div><b>${esc(title(c))}</b><small>${day(c.e)}</small></div><button data-past="${c.id}">الدعاء</button></li>`).join('') + '</ul>'
     : '<p class="soft">ستظهر هنا بعد أول ختمة.</p>');
@@ -266,11 +266,11 @@ function nameBox(mode, c) {
      ${PHRASES.map((p, i) => `<label class="dz"><span>${p}</span><input name="q${i}" id="cq${i}" inputmode="numeric" maxlength="4" value="${ar(amount(p) || '')}"></label>`).join('')}
      <div class="dz"><input name="qt" id="cqt" maxlength="60" aria-label="ذكر آخر" placeholder="ذكر آخر تكتبه" value="${esc(extra[0])}"><input name="qn" id="cqn" inputmode="numeric" maxlength="4" aria-label="عدد الذكر الآخر" value="${ar(extra[1])}"></div></fieldset>
      <label>هدف المسبحة (صفر لإخفائها)<input name="goal" id="cgoal" inputmode="numeric" maxlength="8" value="${ar(e.goal ?? 10000)}"></label>`;
-  box(`<h2>${{ add: 'ختمة جديدة', open: 'أنشئ ختمتك', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
+  box(`<h2>${{ add: 'ختمة جديدة', open: 'ختمة لمجموعتك', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
     <form><label>نوع الختمة<select name="g" id="cg">${opt([['k', 'ختمة عامة، بدون صدقة عن أحد'], ['m', 'صدقة عن المرحوم'], ['f', 'صدقة عن المرحومة'], ['n', 'صدقة، بدون لقب']].slice(mode === 'suggest' ? 1 : 0), g)}</select></label>
     <label><span id="nameL"></span><input name="name" id="cname" maxlength="60" value="${esc(e.n || '')}" required autocomplete="off"></label>
     ${mode === 'add' || mode === 'accept' ? '<label>متى تبدأ؟<select name="now" id="cnow"><option value="1">الآن، مع الختمات الجارية</option><option value="">في الانتظار، بعد اكتمال ختمة جارية</option></select></label>' : ''}
-    ${more}<p class="err" role="alert"></p><button class="main">${{ add: 'أضف', open: 'أنشئ الختمة', suggest: 'أرسل الطلب', accept: 'اعتمد وأضفه', edit: 'احفظ' }[mode]}</button></form>
+    ${more}<p class="err" role="alert"></p><button class="main">${{ add: 'أضف', open: 'ابدأ الختمة', suggest: 'أرسل الطلب', accept: 'اعتمد وأضفه', edit: 'احفظ' }[mode]}</button></form>
     ${q >= 0 ? `<button type="button" data-start="${c.id}">ابدأها الآن مع الجارية</button>` : ''}
     ${q > 0 ? `<button type="button" data-up="${c.id}">قدّمه في الترتيب</button>` : ''}
     ${mode === 'edit' || mode === 'accept' ? `<button type="button" class="danger" data-del="${c.id}">${mode === 'accept' ? 'ارفض الاقتراح' : 'احذف هذه الختمة'}</button>` : ''}`);
@@ -339,13 +339,13 @@ function paintTap() {
   const sq = state.active.sq, w = where(sq, bead.n), next = sq[(w.i + 1) % sq.length];
   el.textContent = ar(w.n); $('beadT').textContent = sq[w.i][0];
   $('beadOf').textContent = `من ${ar(sq[w.i][1])}`; $('beadNext').textContent = sq.length > 1 ? `بعده: ${next[0]}` : '';
-  $('beadAll').textContent = `المجموع ${num(shown(state.active).z)} من ${num(state.active.goal)}`;
+  $('beadAll').textContent = `مجموعنا كلنا ${num(shown(state.active).z)} من ${num(state.active.goal)}`;
 }
 function tasbihBox() {
   if (!me) return enterBox(tasbihBox);
   const a = state.active; const old = load('bead', null);
   bead = old && old.id === a.id ? old : { id: a.id, n: 0 };
-  box(`<h2>${esc(forWho(a))}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p id="beadAll" class="soft" style="text-align:center"></p>`);
+  box(`<h2>${esc(forWho(a))}</h2><p class="dhikr" id="beadT" aria-live="polite"></p><button type="button" id="bead" data-bead="1" aria-label="تسبيحة"><span id="beadN"></span><small id="beadOf"></small></button><p id="beadNext" style="text-align:center"></p><p class="soft" style="text-align:center">اضغط الدائرة مع كل تسبيحة</p><p id="beadAll" class="soft" style="text-align:center"></p>`);
   paintTap();
 }
 async function openSurah(k) {

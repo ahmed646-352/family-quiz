@@ -40,10 +40,12 @@
 
 - `index.html` و`app.js`: الواجهة.
 - `server.js`: القواعد والحفظ (Google Apps Script)، وتشغّله النسخة التجريبية نفسه عبر `demo.js`.
+- `mushaf/<الطبعة>/N.json`: أسطر صفحات الجزء N كما في المطبوع.
 - `quran/N.json`: آيات الجزء N بصيغة `[السورة، الآية، الصفحة، النص]`.
 
 ## المصادر
 
 - النص: برواية حفص من [quran-json](https://github.com/risan/quran-json) (CC BY-SA 4.0)، مأخوذ من موسوعة القرآن الكريم quranenc.com. قورن آليًا بنص مجمع الملك فهد (الإصدار 13) فلم يظهر اختلاف سوى في ترميز العلامات.
+- صفحات المصحف المطبوع (`mushaf/1405` و`mushaf/1441`) وخطوطها: من [quran-madina-html](https://github.com/tarekeldeeb/quran-madina-html) (رخصة وقف العامة 2.0)، والخطوط من [DigitalKhatt](https://github.com/DigitalKhatt/digitalkhatt.org) (SIL OFL 1.1). قورن نصها آليًا بنص الأجزاء هنا.
 - الصفحات والأجزاء: [quran-meta](https://www.npmjs.com/package/quran-meta).
 - الخطوط: Amiri Quran وIBM Plex Sans Arabic (رخصة SIL OFL 1.1).

@@ -385,17 +385,63 @@ async function loadJuz(list) {
     return parts.flat();
   } catch { $('text').textContent = 'تعذّر تحميل الصفحات. تأكد من الاتصال ثم افتحها من جديد.'; return null; }
 }
+/* طريقة العرض: نص مكبّر، أو صفحات المصحف المطبوع بأسطرها */
+const VIEWS = [['1405', 'مصحف المدينة (١٤٠٥هـ)', 'صفحات المصحف القديم المنتشر، ١٥ سطرًا'], ['1441', 'مصحف المدينة (١٤٤١هـ)', 'صفحات الطبعة الجديدة، ١٥ سطرًا'], ['text', 'نص مكبّر', 'خط كبير تتحكم في حجمه']];
+let view = load('view', '1405');
+const keyOf = a => a.split(':')[0] * 1000 + +a.split(':')[1];
+const printed = {};
+async function loadPrint(ed, j) {
+  try { return printed[ed + j] ??= await (await fetch(`mushaf/${ed}/${j}.json`)).json(); } catch { return null; }
+}
 async function openReader(n) {
-  const x = state.active.j[n - 1], id = state.active.id, h = half(), lo = first(n - 1), hi = last(n - 1), name = juzNo(n);
+  const x = state.active.j[n - 1], id = state.active.id, h = half(), lo = first(n - 1), hi = last(n - 1), name = juzNo(n), juz = h ? Math.ceil(n / 2) : n;
   showReader(name);
-  let v = await loadJuz([h ? Math.ceil(n / 2) : n]);
+  let v = await loadJuz([juz]);
   if (!v || $('reader').hidden) return;
   if (h) v = v.filter(r => { const k = r[0] * 1000 + r[1]; return k >= HSTART[n - 1] && k < (HSTART[n] || 1e9); });
   const old = load('pend', null), p = old && old.id === id && old.j === n ? old : x;
-  R = { n, id, v, lo, hi, name, at: p.p || lo, a: p.a || '' };
-  R.top = R.at;
+  const r = { n, id, v, lo, hi, name, juz, p: p.p || lo, a: p.a || '', page: new Map(v.map(r => [r[0] * 1000 + r[1], r[2]])) };
+  if (!await setView(r)) return;
+  R = r;
   if (p === old) queueSave();
   drawPage();
+}
+/** يجهّز صفحات العرض المختار. الموضع يُحفظ دائمًا بصفحات ١٤٠٥هـ (r.p) حتى يتفق القرّاء مهما اختلف عرضهم. */
+async function setView(r) {
+  if (view === 'text') {
+    r.pages = []; for (let p = r.lo; p <= r.hi; p++) r.pages.push(p);
+    r.at = r.top = r.pages.indexOf(r.p); r.print = null;
+    return true;
+  }
+  const all = await loadPrint(view, r.juz);
+  if ($('reader').hidden) return false;
+  if (!all) { $('text').textContent = 'تعذّر تحميل صفحات المصحف. تأكد من الاتصال، أو اختر «نص مكبّر» من زر العرض.'; return false; }
+  r.print = all.filter(([, L]) => L.some(l => l[6].some(w => r.page.has(w[2]))));
+  r.pages = r.print.map(x => x[0]);
+  const want = r.a ? keyOf(r.a) : r.v.find(x => x[2] === r.p)[0] * 1000 + r.v.find(x => x[2] === r.p)[1];
+  const has = r.print.map(([, L]) => L.some(l => l[6].some(w => w[2] === want)));
+  r.at = r.top = r.a ? has.lastIndexOf(true) : has.indexOf(true);
+  return true;
+}
+/** صفحة ١٤٠٥هـ المقابلة لأول آية تبدأ في الصفحة المعروضة. */
+function basePage(i) {
+  if (!R.print) return R.pages[i];
+  const before = i ? new Set(R.print[i - 1][1].flatMap(l => l[6].map(w => w[2]))) : new Set();
+  const keys = R.print[i][1].flatMap(l => l[6].map(w => w[2])).filter(k => R.page.has(k));
+  return R.page.get(keys.find(k => !before.has(k)) || keys[0]);
+}
+const feats = f => f.split(',').filter(Boolean).map(t => { const [a, b] = t.split('='); return `'${a.startsWith('jp') ? 'q' + a.slice(2) + Number(b || 1).toString(36) : a}'`; }).join(',');
+/** رسم الأسطر كما في المطبوع: عرض كل سطر ومسافاته وتمديد حروفه محسوبة مسبقًا بوحدة em. */
+function printPage([, lines]) {
+  return `<div class="pg e${view}">` + lines.map(([kind, w, z, x, c, sp, words]) => {
+    const text = kind === 'text';
+    return `<div class="ln ${kind}" style="font-size:${z}em;line-height:${1.8 / z};width:${w / z}em${x !== 1 ? `;transform:scaleX(${x})` : ''}">` + words.map(([t, f, k], i) => {
+      const gap = !i ? '' : !text ? ' ' : `<i style="${sp[i - 1] >= 0 ? `width:${sp[i - 1]}em` : `width:0;margin-left:${sp[i - 1]}em`}"> </i>`;
+      const css = (f ? `font-feature-settings:${feats(f)};` : '') + (text && c !== 1 && !t.includes('\u06dd') ? `display:inline-block;transform:scaleX(${c});${i === 0 ? 'transform-origin:right' : i === sp.length ? 'transform-origin:left' : ''}` : '');
+      const mine = R.page.has(k), a = k && `${Math.floor(k / 1000)}:${k % 1000}`;
+      return gap + `<span${mine ? ` data-a="${a}"` : k ? ' class="off"' : ''}${css ? ` style="${css}"` : ''}>${t}</span>`;
+    }).join('') + '</div>';
+  }).join('') + '</div>';
 }
 function ayat(rows, mark) {
   let h = '';
@@ -406,21 +452,39 @@ function ayat(rows, mark) {
   return h;
 }
 function drawPage() {
-  const { v, at, lo, hi, name } = R, rows = v.filter(r => r[2] === at);
-  $('text').innerHTML = ayat(rows, R.top === at ? R.a : ''); $('text').style.setProperty('--fs', fs + 'px');
-  $('rt').textContent = `${name}، سورة ${SURAHS[rows[0][0] - 1]}`;
-  $('pn').textContent = `صفحة ${ar(at)} من ${ar(hi)}`;
-  $('prev').disabled = at <= lo;
+  const no = R.pages[R.at], end = R.at === R.pages.length - 1;
+  let sura;
+  if (R.print) {
+    $('text').innerHTML = printPage(R.print[R.at]);
+    sura = +$('text').querySelector('[data-a]').dataset.a.split(':')[0];
+  } else {
+    const rows = R.v.filter(r => r[2] === no);
+    $('text').innerHTML = ayat(rows, '');
+    sura = rows[0][0];
+  }
+  $('text').style.setProperty('--fs', fs + 'px');
+  if (R.top === R.at) paintMark();
+  $('rt').textContent = `${R.name}، سورة ${SURAHS[sura - 1]}`;
+  $('pn').textContent = `صفحة ${ar(no)} من ${ar(R.pages[R.pages.length - 1])}`;
+  $('prev').disabled = !R.at;
   $('next').disabled = false;
-  $('next').textContent = at >= hi ? 'أتممته' : 'التالية';
+  $('next').textContent = end ? 'أتممته' : 'التالية';
   $('page').scrollTop = 0;
   const m = $('text').querySelector('.mark');
-  if (m) m.scrollIntoView({ block: 'center' });
+  if (m && !R.print) m.scrollIntoView({ block: 'center' });
   status();
 }
-function status(t) { $('rs').textContent = t || (R.a ? `علامتك: ${stop({ p: R.top, a: R.a })}` : 'اضغط على آخر آية قرأتها لحفظ موضعك'); }
+function paintMark() {
+  for (const e of $('text').querySelectorAll('[data-a]')) e.classList.toggle('mark', e.dataset.a === R.a);
+}
+async function changeView(v) {
+  view = v; keep('view', v);
+  if (!R || R.surah) return;
+  if (await setView(R)) drawPage();
+}
+function status(t) { $('rs').textContent = t || (R.a ? `علامتك: ${stop(R)}` : 'اضغط على آخر آية قرأتها لحفظ موضعك'); }
 let st;
-function queueSave() { keep('pend', { id: R.id, j: R.n, p: R.top, a: R.a }); clearTimeout(st); st = setTimeout(flush, 1500); }
+function queueSave() { keep('pend', { id: R.id, j: R.n, p: R.p, a: R.a }); clearTimeout(st); st = setTimeout(flush, 1500); }
 async function flush() {
   clearTimeout(st);
   const p = load('pend', null);
@@ -441,20 +505,40 @@ addEventListener('hashchange', () => { if (location.hash !== '#read' && !$('read
 $('shut').onclick = closeReader;
 $('next').onclick = () => {
   if (R.surah) { tap(R.id, R.surah); toast('تقبّل الله منك'); surahCount(); $('page').scrollTop = 0; return; }
-  if (R.at >= R.hi) return ask(`أتممت ${R.name}؟`, `نسجّل ${R.name} مكتملًا باسمك.`, `data-finished="${R.n}"`, 'نعم، أتممته');
+  if (R.at >= R.pages.length - 1) return ask(`أتممت ${R.name}؟`, `نسجّل ${R.name} مكتملًا باسمك.`, `data-finished="${R.n}"`, 'نعم، أتممته');
   R.at++;
-  if (R.at > R.top) { R.top = R.at; R.a = ''; queueSave(); }
+  if (R.at > R.top) { R.top = R.at; R.p = basePage(R.at); R.a = ''; queueSave(); }
   drawPage();
 };
 $('prev').onclick = () => { R.at--; drawPage(); };
 $('text').onclick = e => {
   const s = e.target.closest('[data-a]');
   if (!s || !R || R.surah) return;
-  R.top = R.at; R.a = s.dataset.a; queueSave();
-  $('text').querySelector('.mark')?.classList.remove('mark'); s.classList.add('mark'); status();
+  R.top = R.at; R.a = s.dataset.a; R.p = R.page.get(keyOf(R.a)); queueSave(); paintMark(); status();
 };
 const zoom = d => { fs = Math.min(48, Math.max(20, fs + d)); keep('fs', fs); $('text').style.setProperty('--fs', fs + 'px'); };
-$('big').onclick = () => zoom(3); $('small').onclick = () => zoom(-3);
+
+/* ---------- العرض والوضع الداكن ---------- */
+let theme = load('theme', 'auto');
+const applyTheme = () => { if (theme !== 'auto') document.documentElement.dataset.theme = theme; };
+applyTheme();
+function lookBox() {
+  const on = (a, b) => ` aria-pressed="${a === b}"`;
+  box(`<h2>المظهر والمصحف</h2><h3>الوضع</h3><div class="pick3">${[['light', 'فاتح'], ['dark', 'داكن'], ['auto', 'حسب الجهاز']].map(([v, t]) => `<button type="button" data-theme-set="${v}"${on(v, theme)}>${t}</button>`).join('')}</div>
+    <h3>صفحات القراءة</h3><div class="pickv">${VIEWS.map(([v, t, d]) => `<button type="button" data-view="${v}"${on(v, view)}><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+    ${view === 'text' ? '<h3>حجم الخط</h3><div class="pick3"><button type="button" data-zoom="-3">أصغر</button><button type="button" data-zoom="3">أكبر</button></div>' : ''}
+    <p class="soft">موضع توقفك محفوظ مهما غيّرت المصحف.</p>`);
+}
+// سحب الصفحة كالمصحف: إلى اليمين للتالية وإلى اليسار للسابقة
+let tx = null;
+$('page').addEventListener('touchstart', e => { tx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('page').addEventListener('touchend', e => {
+  if (!tx || !R || R.surah) return;
+  const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1];
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx > 0);
+});
+const turn = fwd => { if (fwd ? R.at < R.pages.length - 1 : R.at > 0) $(fwd ? 'next' : 'prev').click(); };
+addEventListener('keydown', e => { if (R && !R.surah && !$('dlg').open && !$('reader').hidden && /^Arrow(Left|Right)$/.test(e.key)) turn(e.key === 'ArrowLeft'); });
 
 /* ---------- الأزرار ---------- */
 async function take(n, paper) {
@@ -493,6 +577,10 @@ document.addEventListener('click', async e => {
   else if (d.do === 'asks') asksBox();
   else if (d.do === 'suggest') me ? nameBox('suggest') : enterBox(() => nameBox('suggest'));
   else if (d.do === 'hide') { await act({ do: 'hide', hide: !me.hide }, me.hide ? 'سيظهر اسمك للقرّاء' : 'ستظهر باسم «فاعل خير»') && shutBox(); }
+  else if (d.do === 'look') lookBox();
+  else if (d.themeSet) { theme = d.themeSet; keep('theme', theme); if (theme === 'auto') delete document.documentElement.dataset.theme; applyTheme(); lookBox(); }
+  else if (d.view) { await changeView(d.view); lookBox(); }
+  else if (d.zoom) zoom(+d.zoom);
   else if (d.pick) select(d.pick);
   else if (d.start) { const r = await act({ do: 'start', id: d.start }, 'بدأت الختمة'); if (r) { shutBox(); select(d.start); } }
   else if (d.up) { await act({ do: 'up', id: d.up }, 'تقدّم في الترتيب') && shutBox(); }

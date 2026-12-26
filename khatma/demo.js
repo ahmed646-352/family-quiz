@@ -23,9 +23,9 @@ function seedDemo() {
   const T = names.map(n => demoCall({ do: 'enter', name: n, pin: '1234', create: true }));
   const as = (i, o) => demoCall({ uid: T[i].me.uid, token: T[i].token, ...o });
   as(0, { do: 'add', name: 'محمد بن سالم', g: 'm', days: 6, goal: 5000, sq: [['سبحان الله', 10], ['الحمد لله', 10], ['أستغفر الله', 10], ['اللهم اغفر له وارحمه', 10]] });
-  as(0, { do: 'add', name: 'فاطمة بنت علي', g: 'f', k: 60, days: 10 });
+  as(0, { do: 'add', name: 'فاطمة بنت علي', g: 'f', k: 60, days: 10, now: '1' });
   as(0, { do: 'add', name: 'سعيد بن راشد', g: 'm' });
-  const id = as(0, { do: 'me' }).state.active.id;
+  const id = as(0, { do: 'me' }).state.actives[0].id;
   [1, 2, 3, 4, 7, 8, 12, 18, 29, 30].forEach((j, k) => { as(k % 6, { do: 'take', id, j }); as(k % 6, { do: 'done', id, j }); });
   [[1, 5, 92, '4:91'], [2, 9, 170, ''], [4, 15, 284, '17:27'], [5, 26, 505, '']].forEach(([u, j, p, a]) => { as(u, { do: 'take', id, j }); as(u, { do: 'save', id, j, p, a }); });
   [[1, 'z', 940], [2, 'z', 312], [4, '36', 3], [0, '67', 8], [5, '112', 41]].forEach(([u, k, n]) => as(u, { do: 'tally', id, k, n }));

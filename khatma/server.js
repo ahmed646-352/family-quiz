@@ -11,7 +11,7 @@ var SURAHS_QUICK = ['36', '67', '112'];
 var PHRASES = ['سبحان الله', 'الحمد لله', 'لا إله إلا الله', 'الله أكبر', 'أستغفر الله', 'سبحان الله وبحمده', 'اللهم صلِّ على محمد', 'اللهم اغفر له وارحمه', 'اللهم اغفر لها وارحمها'];
 var ROUND = [[PHRASES[0], 10], [PHRASES[1], 10], [PHRASES[2], 10], [PHRASES[3], 10], [PHRASES[4], 10]]; // دورة المسبحة المعتادة
 var FREE = 0, READING = 1, DONE = 2;
-var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, KEEP_DONE = 100, DAY = 86400000;
+var MAX_ACTIVE = 3, MAX_USERS = 700, MAX_PEOPLE = 150, MAX_TOGETHER = 10, KEEP_DONE = 100, DAY = 86400000;
 
 function firstPage_(c, i) { return (c.k === 60 ? HFIRST : FIRST)[i]; }
 function lastPage_(c, i) { return (c.k === 60 ? HLAST : LAST)[i]; }
@@ -80,11 +80,19 @@ function setPin_(u, p) { u.s = rand_().slice(0, 12); u.h = hash_(u.s + ':' + p);
 
 function people_(db) { return db.list('c:').sort(function (a, b) { return a.o - b.o; }); }
 function nextOrder_(db) { var p = people_(db); return p.length ? p[p.length - 1].o + 1 : 1; }
-function active_(db) { return people_(db).filter(function (c) { return c.st === 'active'; })[0] || null; }
+function actives_(db) { return people_(db).filter(function (c) { return c.st === 'active'; }); }
 function startNext_(db, now) {
-  if (active_(db)) return;
   var c = people_(db).filter(function (c) { return c.st === 'queue'; })[0];
-  if (!c) return;
+  if (c) start_(c, now);
+  return c;
+}
+/** تجري عدة ختمات معًا، ولكل واحدة أجزاؤها ومسبحتها. */
+function startIfIdle_(db, now) { if (!actives_(db).length) startNext_(db, now); }
+function startNow_(db, c, now) {
+  if (actives_(db).length >= MAX_TOGETHER) fail_('أقصى عدد للختمات الجارية معًا ' + MAX_TOGETHER);
+  start_(c, now);
+}
+function start_(c, now) {
   c.st = 'active'; c.b = now; c.j = [];
   if (c.d && !c.due) c.due = now + c.d * DAY;
   for (var i = 0; i < (c.k || 30); i++) c.j.push([FREE, '', 0, '', 0, []]); // حالة، قارئ، صفحة، آية، وقت، المشاركون
@@ -111,7 +119,7 @@ function anniversaries_(db, now) {
     db.rows['c:' + id] = n;
     delete c.dd; delete c.ay; // انتقل الموعد إلى الختمة الجديدة
   });
-  startNext_(db, now);
+  startIfIdle_(db, now);
 }
 
 function fields_(c, q, now) {
@@ -138,18 +146,19 @@ function fields_(c, q, now) {
 function publicState_(db) {
   var who = function (id) { var u = db.rows['u:' + id]; return !u ? 'قارئ' : u.v ? 'فاعل خير' : u.n; };
   var team = function (ids) { return ids.map(who).filter(function (n, i, l) { return l.indexOf(n) === i; }); };
-  var a = active_(db), all = people_(db), brief = function (c) {
+  var all = people_(db), brief = function (c) {
     return { id: c.id, n: c.n, g: c.g, k: c.k || 30, d: c.d || 0, due: c.due || 0, goal: c.goal === undefined ? 10000 : c.goal, sq: c.sq || (c.ph ? [[c.ph, 10]] : ROUND), dd: c.dd || '', yr: c.yr || 0, t: tally_(db, c.id) };
   };
-  var act = a && brief(a);
-  if (a) {
+  var full = function (a) {
+    var act = brief(a);
     act.b = a.b;
     act.j = a.j.map(function (x) {
       return { s: x[0], u: x[1], n: x[1] ? who(x[1]) : '', p: x[2], a: x[3], t: x[4], c: team(x[5]) };
     });
-  }
+    return act;
+  };
   return {
-    active: act,
+    actives: actives_(db).map(full),
     asks: all.filter(function (c) { return c.st === 'ask'; }).length,
     queue: all.filter(function (c) { return c.st === 'queue'; }).map(brief),
     done: all.filter(function (c) { return c.st === 'done'; }).sort(function (x, y) { return y.e - x.e; }).slice(0, 60).map(function (c) {
@@ -197,8 +206,9 @@ function handle_(db, q, now) {
       if (people_(db).filter(function (x) { return x.st !== 'done'; }).length >= MAX_PEOPLE) fail_('القائمة ممتلئة');
       var a1 = { id: rand_().slice(0, 8), st: 'queue', o: nextOrder_(db) };
       fields_(a1, q, now);
+      if (q.now) startNow_(db, a1, now);
       db.rows['c:' + a1.id] = a1;
-      startNext_(db, now);
+      startIfIdle_(db, now);
       return {};
     case 'rename':
       if (!c || c.st === 'done') fail_('الاسم غير موجود');
@@ -213,11 +223,18 @@ function handle_(db, q, now) {
       if (!c || c.st !== 'ask') fail_('الاقتراح غير موجود');
       fields_(c, q, now);
       c.st = 'queue'; c.o = nextOrder_(db);
-      startNext_(db, now);
+      if (q.now) startNow_(db, c, now);
+      startIfIdle_(db, now);
+      return {};
+    case 'start':
+      if (!c || c.st !== 'queue') fail_('هذا الاسم ليس في الانتظار');
+      startNow_(db, c, now);
       return {};
     case 'remove':
-      if (!c || (c.st !== 'queue' && c.st !== 'ask')) fail_('يُحذف من قائمة الانتظار فقط');
-      delete db.rows['c:' + q.id];
+      if (!c || c.st === 'done') fail_('لا يمكن حذف هذا الاسم');
+      if (c.st === 'active' && c.j.some(function (x) { return x[0] !== FREE || x[5].length; })) fail_('بدأت القراءة في هذه الختمة، فلا تُحذف');
+      delete db.rows['c:' + q.id]; delete db.rows['t:' + q.id];
+      startIfIdle_(db, now);
       return {};
     case 'up':
       var qu = people_(db).filter(function (x) { return x.st === 'queue'; }), i = qu.indexOf(c);
@@ -238,8 +255,7 @@ function handle_(db, q, now) {
       if (!t) fail_('القارئ غير موجود');
       if (t.id === u.id) fail_('لا يمكنك إيقاف حسابك');
       t.x = t.x ? 0 : 1; t.t = [];
-      var a = active_(db);
-      if (t.x && a) a.j.forEach(function (x) { if (x[0] === READING && x[1] === t.id) release_(x, now); });
+      if (t.x) actives_(db).forEach(function (a) { a.j.forEach(function (x) { if (x[0] === READING && x[1] === t.id) release_(x, now); }); });
       return {};
   }
   fail_('طلب غير معروف');
@@ -276,8 +292,8 @@ function enter_(db, q, now) {
 function release_(x, now) { x[0] = FREE; x[1] = ''; x[4] = now; }
 
 function juz_(db, q, now, u, me) {
-  var c = active_(db), i = Number(q.j) - 1;
-  if (!c || c.id !== q.id) fail_('أُغلقت هذه الختمة، وانتقلنا إلى التي بعدها', 'moved');
+  var c = db.rows['c:' + q.id], i = Number(q.j) - 1;
+  if (!c || c.st !== 'active') fail_('أُغلقت هذه الختمة، اختر ختمة أخرى', 'moved');
   var x = c.j[i];
   if (!x) fail_('الرقم غير صحيح');
 
@@ -324,6 +340,6 @@ function juz_(db, q, now, u, me) {
   // الأقدم يُحذف حفاظًا على مساحة التخزين، إلا من له ذكرى سنوية
   people_(db).filter(function (y) { return y.st === 'done' && !y.dd; }).sort(function (m, n) { return n.e - m.e; }).slice(KEEP_DONE)
     .forEach(function (y) { delete db.rows['c:' + y.id]; delete db.rows['t:' + y.id]; });
-  startNext_(db, now);
-  return { me: me(), closed: c.id };
+  var next = startNext_(db, now);
+  return { me: me(), closed: c.id, started: next ? next.id : '' };
 }

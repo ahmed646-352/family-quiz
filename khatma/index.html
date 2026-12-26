@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>ختمة وصدقة</title>
-<meta name="claude:search" content="ختمة قرآن جماعية: كل ختمة صدقة عن شخص، والأجزاء الثلاثون موزّعة على القرّاء. يدخل القارئ باسمه ورقم سري، يحجز جزءًا ويقرؤه في الصفحة، ويُحفظ موضع توقفه. فيها سور قصيرة ومسبحة جماعية بهدف مشترك. عند اكتمالها تُغلق وتبدأ ختمة الاسم التالي. Group Quran khatma tracker.">
+<meta name="claude:search" content="ختمة قرآن جماعية: كل ختمة صدقة عن شخص، ويمكن أن تجري عدة ختمات معًا، والأجزاء الثلاثون موزّعة على القرّاء. يدخل القارئ باسمه ورقم سري، يحجز جزءًا ويقرؤه في الصفحة، ويُحفظ موضع توقفه. فيها سور قصيرة ومسبحة جماعية بهدف مشترك. عند اكتمالها تُغلق وتبدأ ختمة الاسم التالي. Group Quran khatma tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="نختم القرآن معًا صدقةً عن أحبابنا. احجز جزءًا واقرأ.">
 <meta property="og:title" content="ختمة وصدقة">
@@ -33,6 +33,7 @@ h1,h2,h3,p{margin:0}h2{font-size:22px;line-height:1.3}h3{font-size:18px}
 #top button,#top .btn{border-color:#ffffff66;color:#fff}#top .main{color:#14204a;border-color:var(--gold)}
 #top h1{font-size:clamp(32px,8vw,52px);line-height:1.25;text-wrap:balance}
 #hero{display:grid;gap:24px}
+#tabs{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 20px;padding:3px 16px}#top #tabs button{flex:none;flex-direction:column;line-height:1.35;padding:7px 14px}#tabs small{font-size:13px}#top #tabs [aria-pressed=true]{background:#fff;color:#14204a}
 #sum{display:grid;gap:12px;align-content:center;justify-items:start}
 .track{width:100%;height:10px;border-radius:9px;background:#ffffff2e;overflow:hidden}.track i{display:block;height:100%;background:var(--gold)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -84,6 +85,7 @@ footer#end{border-top:1px solid var(--line);padding:16px 0 32px;font-size:14px;c
 <div id="demo" hidden><div class="wrap">نسخة تجريبية بأسماء مثال، تُحفظ على جهازك فقط. أول من يسجّل يصبح المشرف.</div></div>
 <div id="top"><div class="wrap">
   <div id="bar"><b>ختمة وصدقة</b><button id="who" type="button">دخول</button></div>
+  <div id="tabs" role="group" aria-label="الختمات الجارية"></div>
   <div id="hero"><div id="sum"><p>جارٍ التحميل…</p></div><div id="grid" role="group" aria-label="أجزاء القرآن"></div></div>
 </div></div>
 <main class="wrap">

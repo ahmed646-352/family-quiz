@@ -153,12 +153,25 @@ async function lateDo([what, id, j]) {
   const x = state.active.j[j - 1];
   await act({ do: 'save', id, j, p: x.p, a: x.a }, 'أبقيناه معك، أعانك الله');
 }
+/** مربع البحث يبقى مخفيًا حتى يبلغ مجموع الختمات الجارية والمكتملة هذا العدد. */
+const FIND_FROM = 10;
+const plain = t => t.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640\s]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+function drawTabs() {
+  const on = state.actives.length + state.done.length >= FIND_FROM, q = on ? plain($('findQ').value) : '';
+  const hit = l => q ? l.filter(c => plain(title(c)).includes(q)) : l, live = hit(state.actives), old = q ? hit(state.done) : [], next = q ? hit(state.queue) : [];
+  const n = live.length + old.length + next.length;
+  $('find').hidden = !on;
+  $('findN').textContent = !q ? '' : n ? count(n, 'نتيجة واحدة', 'نتيجتان', 'نتائج', 'نتيجة') : 'لا يوجد';
+  $('tabs').hidden = q ? !n : state.actives.length < 2;
+  $('tabs').innerHTML = live.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('') +
+    next.map(c => `<button data-do="waits"><b>${esc(c.n)}</b><small>في الانتظار</small></button>`).join('') +
+    old.map(c => `<button data-past="${c.id}"><b>${esc(c.n)}</b><small>اكتملت</small></button>`).join('');
+}
 function draw() {
   findNames();
   if (!state) return;
   const a = state.active, admin = me && me.admin;
-  $('tabs').hidden = state.actives.length < 2;
-  $('tabs').innerHTML = state.actives.map(c => `<button data-pick="${c.id}" aria-pressed="${c.id === pick}"><b>${esc(c.n)}</b><small>${ar(c.j.filter(x => x.s === 2).length)} من ${ar(c.k)}</small></button>`).join('');
+  drawTabs();
   drawCard(); drawLate();
   $('whoN').textContent = me ? me.name : 'دخول'; $('who').setAttribute('aria-label', me ? `حسابي، ${me.name}` : 'دخول');
   const todo = admin ? state.asks + state.forgot : 0;
@@ -893,6 +906,7 @@ async function finish(n) {
 }
 // «إدخال» في خانة الذكر الجديد يضيفه، ولا يحفظ النموذج كله
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'newz') { e.preventDefault(); addRow(); } });
+$('findQ').addEventListener('input', () => { if (state) drawTabs(); });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, id = state && state.active && state.active.id;
@@ -923,6 +937,7 @@ document.addEventListener('click', async e => {
   else if (d.late) lateDo(d.late.split('/'));
   else if (d.do === 'seen') act({ do: 'seen' });
   else if (d.do === 'help') helpBox();
+  else if (d.do === 'waits') toast('هذه الختمة في الانتظار، وتبدأ بعد اكتمال ختمة جارية');
   else if (d.do === 'qMenu') qMenu();
   else if (d.do === 'quran') { shutBox(); openQuran(); }
   else if (d.do === 'toc') tocBox();
@@ -936,7 +951,7 @@ document.addEventListener('click', async e => {
   else if (d.themeSet) { theme = d.themeSet; keep('theme', theme); if (theme === 'auto') delete document.documentElement.dataset.theme; applyTheme(); lookBox(); }
   else if (d.view) { await changeView(d.view); lookBox(); }
   else if (d.zoom) zoom(+d.zoom);
-  else if (d.pick) select(d.pick);
+  else if (d.pick) { $('findQ').value = ''; select(d.pick); }
   else if (d.start) { const r = await act({ do: 'start', id: d.start }, 'بدأت الختمة'); if (r) { shutBox(); select(d.start); } }
   else if (d.up) { await act({ do: 'up', id: d.up }, 'تقدّم في الترتيب') && shutBox(); }
   else if (d.del) ask('تحذف الاسم؟', 'لن تُقام ختمة بهذا الاسم.', `data-deleted="${d.del}"`, 'نعم، احذفه');

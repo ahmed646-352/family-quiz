@@ -426,12 +426,29 @@ function tapBead() {
   if (bead.id === ALL) { const z = myZ(); z.n++; z.all++; keep('zikr', z); keep('beadAll', bead.n); } else keep('bead', bead);
   tap(bead.id, 'z'); paintTap(); navigator.vibrate?.(where(sq, bead.n).i !== i ? 120 : 15);
 }
+/** آخر «أتممتها» في الورد السريع لا تُرسل حتى يخرج القارئ من السورة، ليستطيع التراجع عنها. */
+let held = '', lockT = 0;
+function letGo() { held = ''; if (R && R.surah) $('prev').disabled = true; }
+function openNext() { clearTimeout(lockT); if (R && R.surah) { $('next').disabled = false; $('next').textContent = 'أتممتها'; } }
+function markSurah() {
+  tap(R.id, R.surah); held = R.id + '/' + R.surah;
+  $('prev').disabled = false; $('next').disabled = true; $('next').textContent = 'سُجّلت ✓';
+  // مهلة تمنع احتساب الضغطة المكررة بالغلط
+  clearTimeout(lockT); lockT = setTimeout(openNext, R.surah === '112' ? 3000 : 60000);
+  surahCount(); $('page').scrollTop = 0; toast('تقبّل الله منك');
+}
+function undoSurah() {
+  if (!held) return;
+  if (!--taps[held]) delete taps[held];
+  keep('taps', taps); letGo(); openNext(); surahCount(); toast('أُلغيت آخر قراءة');
+}
 async function sendTaps() {
   clearTimeout(tapT);
   if (sending || !me) return;
   sending = true;
   for (const key of Object.keys(taps)) {
-    const n = Math.min(1000, taps[key]), [id, k] = key.split('/');
+    const n = Math.min(1000, taps[key] - (key === held ? 1 : 0)), [id, k] = key.split('/');
+    if (n < 1) continue;
     if (id === ALL && !sharedZ()) continue;
     const r = await call({ do: 'tally', id, k, n });
     if (r.error && r.code !== 'bad') break; // تبقى محفوظة وتُرسل لاحقًا
@@ -478,7 +495,7 @@ async function openSurah(k) {
   if (!v || $('reader').hidden || turnNo !== opening) return;
   R = { surah: k, id, v: v.filter(r => r[0] === s) };
   $('text').innerHTML = ayat(R.v, ''); $('text').style.setProperty('--fs', fs + 'px');
-  $('prev').disabled = true; $('next').disabled = false; $('next').textContent = 'أتممتها'; $('page').scrollTop = 0;
+  $('prev').textContent = 'تراجع'; $('prev').disabled = true; openNext(); $('page').scrollTop = 0;
   $('rs').textContent = `${forWho(state.active)}`; surahCount();
 }
 function surahCount() { if (state.active && R.id === state.active.id) $('pn').textContent = times(shown(state.active)[R.surah] || 0).replace(/^٠ مرة$/, 'لم تُقرأ بعد'); }
@@ -542,7 +559,7 @@ function showReader(t) {
   shutBox();
   $('reader').hidden = false; document.body.style.overflow = 'hidden';
   $('rt').textContent = t; $('text').textContent = 'جارٍ فتح المصحف…'; $('rs').textContent = ''; $('pn').textContent = '';
-  $('prev').disabled = $('next').disabled = true;
+  letGo(); clearTimeout(lockT); $('prev').textContent = 'السابقة'; $('prev').disabled = $('next').disabled = true;
   R = null; opening++; $('toc').hidden = true;
   if (location.hash !== '#read') history.pushState(null, '', '#read'); // تغيير hash أثناء التحميل لا يضيف خطوة، فيُخرج «رجوع» من الموقع
 }
@@ -675,7 +692,7 @@ async function flush() {
 }
 function closeReader() {
   if ($('reader').hidden) return;
-  $('reader').hidden = true; document.body.style.overflow = ''; R = null;
+  $('reader').hidden = true; document.body.style.overflow = ''; letGo(); clearTimeout(lockT); R = null;
   if (location.hash === '#read') history.back();
   flush(); sendQ(); $('toc').hidden = true; if (Object.keys(taps).length) sendTaps(); draw();
 }
@@ -683,13 +700,13 @@ addEventListener('hashchange', () => { if (location.hash !== '#read' && !$('read
 $('shut').onclick = closeReader;
 $('next').onclick = () => {
   if (R.q) return qNext();
-  if (R.surah) { tap(R.id, R.surah); toast('تقبّل الله منك'); surahCount(); $('page').scrollTop = 0; return; }
+  if (R.surah) return markSurah();
   if (R.at >= R.pages.length - 1) return ask(`أتممت ${R.name}؟`, `نسجّل ${R.name} مكتملًا باسمك.`, `data-finished="${R.n}"`, 'نعم، أتممته');
   R.at++;
   if (R.at > R.top) { R.top = R.at; R.p = basePage(R.at); R.a = ''; queueSave(); }
   drawPage();
 };
-$('prev').onclick = () => { if (R.q) return qDraw(R.at - 1); R.at--; drawPage(); };
+$('prev').onclick = () => { if (R.surah) return undoSurah(); if (R.q) return qDraw(R.at - 1); R.at--; drawPage(); };
 $('text').onclick = e => {
   const s = e.target.closest('[data-a]');
   if (!s || !R || R.surah) return;
@@ -737,7 +754,7 @@ function helpBox() {
     part(`لا أستطيع إكمال ال${u}`, `<p>اضغط «خيارات»، ثم «اتركه ليكمله غيري»، فيكمل القارئ التالي من حيث وقفت.${w ? ` وإذا بقي ال${u} ${count(w, 'يومًا واحدًا', 'يومين', 'أيام', 'يومًا')} بلا قراءة أصبح متاحًا لغيرك.` : ''}</p>`),
     part('كيف أتذكّر القراءة كل يوم؟', '<p>في قسم «قراءتك» اضغط «ذكّرني يوميًا»، واختر الوقت، فيُضاف التذكير إلى تقويم جوالك.</p>'),
     part('كيف أدخل من جوال آخر؟', '<p>اضغط «دخول»، ثم «عندي حساب»، واكتب الاسم والرقم السري نفسيهما، فتجد قراءتك كما تركتها.</p>'),
-    part('المصحف والتسبيح', '<ul><li><b>المصحف:</b> لقراءتك الخاصة من الفاتحة إلى الناس، ولا علاقة له بالختمة.</li><li><b>التسبيح:</b> مسبحة تعدّ لك، وترتّب أذكارها من «رتّب الأذكار».</li><li><b>نسبّح معًا:</b> تسبيح الختمة، ويُجمع فيه تسبيح الجميع.</li></ul>'),
+    part('المصحف والتسبيح', '<ul><li><b>ورد سريع:</b> سورة تقرؤها كاملة ثم تضغط «أتممتها». إن ضغطتها بالغلط فاضغط «تراجع» قبل أن تخرج من السورة.</li><li><b>المصحف:</b> لقراءتك الخاصة من الفاتحة إلى الناس، ولا علاقة له بالختمة.</li><li><b>التسبيح:</b> مسبحة تعدّ لك، وترتّب أذكارها من «رتّب الأذكار».</li><li><b>نسبّح معًا:</b> تسبيح الختمة، ويُجمع فيه تسبيح الجميع.</li></ul>'),
     part('نسيت رقمي السري', '<p>اضغط «دخول»، ثم «عندي حساب»، ثم «نسيت الرقم السري»، واختر رقمًا جديدًا. يعمل بعد أن يوافق المشرف.</p>'),
     part('لا أريد أن يظهر اسمي', '<p>اضغط على اسمك في الأعلى، ثم «أخفِ اسمي»، فتظهر للناس باسم «فاعل خير». ويبقى اسمك ظاهرًا للمشرف.</p>'),
     part('أريد ختمة لمتوفى من أهلي', '<p>اضغط «اطلب ختمة لمتوفاك» في آخر الصفحة، واكتب الاسم. تظهر الختمة بعد موافقة المشرف.</p>')
@@ -978,7 +995,7 @@ document.addEventListener('click', async e => {
   else if (d.do === 'enter') enterBox(after);
   else if (d.do === 'add') nameBox('add');
   else if (d.do === 'users') usersBox();
-  else if (d.do === 'out') { await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; names = {}; hidePlaces(); keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); keep('zikr', null); keep('beadAll', null); draw(); shutBox(); }
+  else if (d.do === 'out') { letGo(); await sendTaps(); await sendQ(); await act({ do: 'out' }); me = null; at = null; names = {}; hidePlaces(); keep('me', null); keep('pend', null); Q = null; keep('quran', null); keep('back', null); taps = {}; keep('taps', taps); keep('zikr', null); keep('beadAll', null); draw(); shutBox(); }
   else if (d.do === 'copy') { try { await navigator.clipboard.writeText(shareText()); toast('نُسخت الدعوة'); } catch { toast('تعذّر النسخ، استخدم زر الواتساب'); } }
   else if (d.do === 'any') {
     const J = state.active.j, i = J.findIndex((x, i) => x.s === 0 && x.p > first(i)), k = i >= 0 ? i : J.findIndex(x => x.s === 0);
@@ -1008,7 +1025,7 @@ async function refresh() { checkAsked(); const r = await call({ do: me && me.adm
   if (me) { await call({ do: 'me' }); flush(); sendTaps(); sendQ(); }
   setTimeout(warmUp, 800);
   setInterval(() => { if (!document.hidden && !typing()) refresh(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); sendQ(); if (Object.keys(taps).length) sendTaps(); } else if (!typing()) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); flush(); sendQ(); if (Object.keys(taps).length) sendTaps(); } else if (!typing()) refresh(); });
   addEventListener('online', () => { flush(); sendTaps(); sendQ(); });
   $('dlg').addEventListener('close', () => { if ($('dlg').open) return; bead = null; if (state && $('reader').hidden) { choose(); draw(); } if (Object.keys(taps).length) sendTaps(); });
 })();

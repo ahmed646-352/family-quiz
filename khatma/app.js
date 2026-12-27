@@ -327,6 +327,13 @@ const ask = (h, p, attr, label) => box(`<h2>${h}</h2><p>${p}</p><button type="bu
 
 const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** mode: add للمشرف، suggest للقارئ، accept لاعتماد اقتراح، edit لاسم موجود */
+/** ختمة جديدة بإعدادات ختمة اكتملت. تاريخ الوفاة لا يُنسخ، فالختمة الأولى تتكفل بالذكرى السنوية. */
+function againBox(c) {
+  nameBox('add', { n: c.n, g: c.g, k: c.k, d: c.d, w: c.w, goal: c.goal, sq: c.sq });
+  const same = x => plain(x.n) === plain(c.n), where = state.actives.some(same) ? 'جارية الآن' : state.queue.some(same) ? 'في الانتظار' : '';
+  if (where) $('box').querySelector('h2').insertAdjacentHTML('afterend', `<p><b>انتبه: توجد ختمة بهذا الاسم ${where}.</b></p>`);
+  if (c.dd) $('ddL').remove();
+}
 function nameBox(mode, c) {
   const e = c || {}, g = e.g || 'm', cur = c && state.actives.some(x => x.id === c.id), q = c ? state.queue.findIndex(x => x.id === c.id) : -1;
   const opt = (list, sel) => list.map(([v, t]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${t}</option>`).join('');
@@ -497,7 +504,7 @@ function pastBox(c, fresh, started) {
   box(`<h2>${fresh ? 'اكتملت الختمة' : 'ختمة'} ${esc(forWho(c))}</h2><p class="dua">${dua(c)}</p>
     ${extras.length ? `<p>ومعها: ${extras.join('، ')}.</p>` : ''}
     <p class="soft">من ${day(c.b)} إلى ${day(c.e)}. شارك فيها: ${c.r.map(esc).join('، ')}.</p>
-    ${fresh ? `<p><b>${started ? 'أُغلقت، وبدأت ختمة ' + esc(title(state.active)) + '.' : 'أُغلقت هذه الختمة.' + (state.actives.length ? ' ويمكنك المشاركة في الختمات الجارية.' : '')}</b></p>` : ''}${wa(t, 'أرسل الخبر للواتساب')}`);
+    ${fresh ? `<p><b>${started ? 'أُغلقت، وبدأت ختمة ' + esc(title(state.active)) + '.' : 'أُغلقت هذه الختمة.' + (state.actives.length ? ' ويمكنك المشاركة في الختمات الجارية.' : '')}</b></p>` : ''}${wa(t, 'أرسل الخبر للواتساب')}${me && me.admin && !fresh ? `<button type="button" data-again="${c.id}">${c.g === 'k' ? 'أعد هذه الختمة' : 'اختم ' + ({ m: 'له', f: 'لها' }[c.g] || 'عنه') + ' مرة أخرى'}</button>` : ''}`);
 }
 
 /* ---------- القراءة ---------- */
@@ -956,6 +963,7 @@ document.addEventListener('click', async e => {
   else if (d.up) { await act({ do: 'up', id: d.up }, 'تقدّم في الترتيب') && shutBox(); }
   else if (d.del) ask('تحذف الاسم؟', 'لن تُقام ختمة بهذا الاسم.', `data-deleted="${d.del}"`, 'نعم، احذفه');
   else if (d.deleted) { await act({ do: 'remove', id: d.deleted }, 'حُذف الاسم') && shutBox(); }
+  else if (d.again) againBox(state.done.find(c => c.id === d.again));
   else if (d.past) pastBox(state.done.find(c => c.id === d.past));
   else if (d.user) userBox(users.find(u => u.id === d.user));
   else if (d.ok) { await act({ do: 'approve', user: d.ok, code: users.find(u => u.id === d.ok).code }, 'تمت الموافقة، ويظهر له الإشعار في الموقع') && usersBox(); }

@@ -139,7 +139,7 @@ footer#end{border-top:3px double var(--trim)}
 #text h3,.ln.sura{position:relative;border-radius:0;background:var(--tile) var(--girih) center/44px;background-blend-mode:soft-light;box-shadow:inset 0 0 0 1px var(--gold),inset 0 0 0 3px var(--tile),inset 0 0 0 4px var(--gold)}
 #text h3{font-family:Naskh,Plex,sans-serif}
 /* بديل للأجهزة التي لا تعرف light-dark() */
-@supports not (color:light-dark(#fff,#000)){:root{--bg:#fdf8ec;--ink:#10322a;--soft:#566b60;--line:#ddcfa9;--panel:#f3ead2;--tile:#0c5242;--trim:#b38a35;--bad:#a3271f}#reader{background:#fffaee}.arch .in{background:#fdf8ec}.arch h2,.arch h1{color:#0c5242}.track.in2{background:#0c52421f}#box summary b{background:#ecdcb4}:root[data-theme=dark]{--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root[data-theme=dark] #reader{background:#08201b}:root[data-theme=dark] .arch .in{background:#0f3029}:root[data-theme=dark] .arch h2,:root[data-theme=dark] .arch h1{color:#e2bd68}:root[data-theme=dark] .track.in2{background:#ffffff2e}:root[data-theme=dark] #box summary b{background:#3a4a34}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root:not([data-theme=light]) #reader{background:#08201b}:root:not([data-theme=light]) .arch .in{background:#0f3029}:root:not([data-theme=light]) .arch h2,:root:not([data-theme=light]) .arch h1{color:#e2bd68}:root:not([data-theme=light]) .track.in2{background:#ffffff2e}:root:not([data-theme=light]) #box summary b{background:#3a4a34}}}
+@supports not (color:light-dark(#fff,#000)){:root{--bg:#fdf8ec;--ink:#10322a;--soft:#566b60;--line:#ddcfa9;--panel:#f3ead2;--tile:#0c5242;--trim:#b38a35;--bad:#a3271f}#reader{background:#fffaee}.arch .in{background:#fdf8ec}.arch h2,.arch h1{color:#0c5242}.track.in2{background:#0c52421f}#box summary b{background:#ecdcb4}:root #top .arch .main{background:#0c5242;color:#fff}:root[data-theme=dark]{--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root[data-theme=dark] #reader{background:#08201b}:root[data-theme=dark] .arch .in{background:#0f3029}:root[data-theme=dark] .arch h2,:root[data-theme=dark] .arch h1{color:#e2bd68}:root[data-theme=dark] .track.in2{background:#ffffff2e}:root[data-theme=dark] #box summary b{background:#3a4a34}:root[data-theme=dark] #top .arch .main{background:#e2bd68;color:#10322a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root:not([data-theme=light]) #reader{background:#08201b}:root:not([data-theme=light]) .arch .in{background:#0f3029}:root:not([data-theme=light]) .arch h2,:root:not([data-theme=light]) .arch h1{color:#e2bd68}:root:not([data-theme=light]) .track.in2{background:#ffffff2e}:root:not([data-theme=light]) #box summary b{background:#3a4a34}:root:not([data-theme=light]) #top .arch .main{background:#e2bd68;color:#10322a}}}
 </style>
 </head>
 <body>
@@ -171,9 +171,9 @@ footer#end{border-top:3px double var(--trim)}
 <dialog id="dlg"><div id="box"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=22"></script>
-<script src="demo.js?v=22"></script>
-<script src="server.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="demo.js?v=23"></script>
+<script src="server.js?v=23"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

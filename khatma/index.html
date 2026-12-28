@@ -64,7 +64,7 @@ li:last-child{border:0}li>div:first-child{flex:1}li small{display:block;font-siz
 .two{display:grid;gap:36px}@media(min-width:800px){.two{grid-template-columns:1fr 1fr}}.two>*{align-content:start}
 form{display:grid;gap:12px}label{display:grid;gap:4px;font-weight:700}
 input,select{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--soft);border-radius:10px;background:var(--bg)}
-dialog{width:min(480px,calc(100% - 24px));max-height:88dvh;overflow:auto;border:0;border-radius:16px;padding:20px;background:var(--bg);color:var(--ink)}
+dialog{width:min(480px,calc(100% - 24px));max-height:88vh;max-height:88dvh;overflow:auto;border:0;border-radius:16px;padding:20px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#041410b8}
 #box{display:grid;gap:14px}#box .main{width:100%}#box a.main{text-align:center}
 .chk{display:flex;gap:10px;align-items:center;font-weight:400}.chk input{width:24px;min-height:24px;flex:none}
@@ -140,6 +140,11 @@ footer#end{border-top:3px double var(--trim)}
 #text h3{font-family:Naskh,Plex,sans-serif}
 /* بديل للأجهزة التي لا تعرف light-dark() */
 @supports not (color:light-dark(#fff,#000)){:root{--bg:#fdf8ec;--ink:#10322a;--soft:#566b60;--line:#ddcfa9;--panel:#f3ead2;--tile:#0c5242;--trim:#b38a35;--bad:#a3271f}#reader{background:#fffaee}.arch .in{background:#fdf8ec}.arch h2,.arch h1{color:#0c5242}.track.in2{background:#0c52421f}#box summary b{background:#ecdcb4}:root #top .arch .main{background:#0c5242;color:#fff}:root[data-theme=dark]{--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root[data-theme=dark] #reader{background:#08201b}:root[data-theme=dark] .arch .in{background:#0f3029}:root[data-theme=dark] .arch h2,:root[data-theme=dark] .arch h1{color:#e2bd68}:root[data-theme=dark] .track.in2{background:#ffffff2e}:root[data-theme=dark] #box summary b{background:#3a4a34}:root[data-theme=dark] #top .arch .main{background:#e2bd68;color:#10322a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#08201b;--ink:#f1ead6;--soft:#a9beb2;--line:#2c5046;--panel:#0f3029;--tile:#0a3a30;--trim:#c9a24f;--bad:#ff9d94}:root:not([data-theme=light]) #reader{background:#08201b}:root:not([data-theme=light]) .arch .in{background:#0f3029}:root:not([data-theme=light]) .arch h2,:root:not([data-theme=light]) .arch h1{color:#e2bd68}:root:not([data-theme=light]) .track.in2{background:#ffffff2e}:root:not([data-theme=light]) #box summary b{background:#3a4a34}:root:not([data-theme=light]) #top .arch .main{background:#e2bd68;color:#10322a}}}
+/* بدائل للآيفون القديم: inset و aspect-ratio و dialog */
+@supports not (inset:0){#reader{top:0;right:0;bottom:0;left:0}#toast{top:72px;right:16px;left:16px}#top::before{top:0;right:0;bottom:0;left:0}#top::after{right:0;bottom:-1px;left:0}.arch .in::before{top:0;right:2%;bottom:8px;left:2%}#grid i,#grid em i{right:0;bottom:0;left:0}#grid em::before{top:1.5px;right:1.5px;bottom:1.5px;left:1.5px}#grid .s1 em::before{top:3px;right:3px;bottom:3px;left:3px}}
+@supports not (aspect-ratio:1){#bead{height:220px;height:min(220px,60vw)}#grid em{width:56px;max-width:100%;height:56px}}
+dialog:not([open]){display:none}
+#dlg.own[open]{display:block;position:fixed;top:50%;left:50%;right:auto;bottom:auto;margin:0;transform:translate(-50%,-50%);width:90%;max-width:480px;box-sizing:border-box;z-index:20;box-shadow:0 0 0 200vmax #041410b8}
 </style>
 </head>
 <body>
@@ -171,9 +176,25 @@ footer#end{border-top:3px double var(--trim)}
 <dialog id="dlg"><div id="box"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="config.js?v=23"></script>
-<script src="demo.js?v=23"></script>
-<script src="server.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script>
+// يُكتب بلغة قديمة عمدًا: إن لم يعمل الموقع على جهاز ما، تظهر رسالة فيها السبب بدل صفحة فارغة
+(function () {
+  var shown = false;
+  function fail(why) {
+    if (window.booted || shown) return;
+    shown = true;
+    var el = document.getElementById('sum'), m = /OS (\d+[_.]\d+)/.exec(navigator.userAgent);
+    el.className = '';
+    el.innerHTML = '<h1>الموقع لم يفتح على هذا الجهاز</h1><p>حدّث الصفحة. فإن لم يفتح، فصوّر هذه الشاشة وأرسلها إلى من أرسل لك الرابط.</p><p dir="ltr"></p>';
+    el.lastChild.textContent = why + (m ? ' | iOS ' + m[1].replace('_', '.') : '') + ' | v24';
+  }
+  window.addEventListener('error', function (e) { fail(e.message || 'load: ' + String(e.target && e.target.src).split('/').pop()); }, true);
+  setTimeout(function () { fail('timeout'); }, 20000);
+})();
+</script>
+<script src="config.js?v=24"></script>
+<script src="demo.js?v=24"></script>
+<script src="server.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

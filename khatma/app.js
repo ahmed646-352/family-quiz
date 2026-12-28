@@ -5,7 +5,7 @@ const LIVE = !!API_URL;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-const load = (k, d) => { try { return JSON.parse(localStorage['khatma.' + k]) ?? d; } catch { return d; } };
+const load = (k, d) => { try { const v = JSON.parse(localStorage['khatma.' + k]); return v === null ? d : v; } catch { return d; } };
 const keep = (k, v) => { try { localStorage['khatma.' + k] = JSON.stringify(v); } catch {} };
 
 let state = null, me = load('me', null), busy = false;
@@ -229,6 +229,14 @@ function draw() {
 }
 
 /* ---------- النوافذ ---------- */
+// آيفون قبل ١٥٫٤ لا يعرف <dialog>: نفتحها ونغلقها بأنفسنا. ولهذه الأجهزة لا نكتب في هذا الملف ما هو أحدث من ES2019
+if (!$('dlg').showModal) {
+  const g = $('dlg');
+  g.classList.add('own');
+  Object.defineProperty(g, 'open', { get: () => g.hasAttribute('open') });
+  g.showModal = () => g.setAttribute('open', '');
+  g.close = () => { g.removeAttribute('open'); g.dispatchEvent(new Event('close')); };
+}
 function box(html) { $('box').innerHTML = html + '<button type="button" data-do="close">إغلاق</button>'; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; }
 const shutBox = () => $('dlg').open && $('dlg').close();
 function onForm(fn) {
@@ -343,10 +351,10 @@ function nameBox(mode, c) {
       : `<label>التقسيم<select name="k" id="ck">${opt([[30, '٣٠ جزءًا'], [60, '٦٠ حزبًا (نصف جزء لكل قارئ)']], e.k || 30)}</select></label>
          <label>مدة الختمة بالأيام (اختياري)<input name="days" id="cdays" inputmode="numeric" maxlength="3" value="${e.d ? ar(e.d) : ''}" placeholder="مثال: ٧"></label>`) +
     `<label id="ddL"${g === 'k' ? ' hidden' : ''}>تاريخ الوفاة، لختمة تلقائية في ذكراها كل سنة (اختياري)<input type="date" name="dd" id="cdd" max="${iso(Date.now())}" value="${esc(e.dd || '')}"></label>
-     <label>يُتاح الجزء لغيره بعد كم يوم بلا قراءة؟ (صفر: لا يُتاح تلقائيًا)<input name="w" id="cw" inputmode="numeric" maxlength="2" value="${ar(e.w ?? 5)}"></label>
+     <label>يُتاح الجزء لغيره بعد كم يوم بلا قراءة؟ (صفر: لا يُتاح تلقائيًا)<input name="w" id="cw" inputmode="numeric" maxlength="2" value="${ar(e.w === undefined ? 5 : e.w)}"></label>
      <fieldset><legend>أذكار المسبحة وعدد كل منها</legend><p class="soft">تنتقل المسبحة من ذكر إلى الذي يليه، ثم تعيد من الأول. السهم ▲ يقدّم الذكر و▼ يؤخّره. اترك العدد فارغًا لما لا تريده.</p>
      ${rowsEditor(sq, PHRASES)}</fieldset>
-     <label>هدف المسبحة (صفر لإخفائها)<input name="goal" id="cgoal" inputmode="numeric" maxlength="8" value="${ar(e.goal ?? 10000)}"></label>`;
+     <label>هدف المسبحة (صفر لإخفائها)<input name="goal" id="cgoal" inputmode="numeric" maxlength="8" value="${ar(e.goal === undefined ? 10000 : e.goal)}"></label>`;
   box(`<h2>${{ add: 'ختمة جديدة', suggest: 'ختمة لمتوفاك', accept: 'اعتماد الاقتراح', edit: 'تعديل الختمة' }[mode]}</h2>${mode === 'suggest' ? '<p class="soft">اكتب اسم من تحب أن نختم له. يصل الطلب إلى المشرف، وتظهر الختمة بعد موافقته.</p>' : ''}
     <form><label>نوع الختمة<select name="g" id="cg">${opt([['k', 'ختمة عامة، بدون صدقة عن أحد'], ['m', 'صدقة عن المرحوم'], ['f', 'صدقة عن المرحومة'], ['n', 'صدقة، بدون لقب']].slice(mode === 'suggest' ? 1 : 0), g)}</select></label>
     <label><span id="nameL"></span><input name="name" id="cname" maxlength="60" value="${esc(e.n || '')}" required autocomplete="off"></label>
@@ -424,7 +432,7 @@ function tapBead() {
   const sq = beadSq(); if (!sq) return;
   const i = where(sq, bead.n++).i;
   if (bead.id === ALL) { const z = myZ(); z.n++; z.all++; keep('zikr', z); keep('beadAll', bead.n); } else keep('bead', bead);
-  tap(bead.id, 'z'); paintTap(); navigator.vibrate?.(where(sq, bead.n).i !== i ? 120 : 15);
+  tap(bead.id, 'z'); paintTap(); if (navigator.vibrate) navigator.vibrate(where(sq, bead.n).i !== i ? 120 : 15);
 }
 /** آخر «أتممتها» في الورد السريع لا تُرسل حتى يخرج القارئ من السورة، ليستطيع التراجع عنها. */
 let held = '', lockT = 0;
@@ -528,7 +536,7 @@ function pastBox(c, fresh, started) {
 const cacheJ = {};
 /** ملفات المصحف ثابتة: تُحفظ على الجهاز بعد أول تنزيل، وتُعاد المحاولة مرة إن تعثر الاتصال. */
 const coming = {}; // تنزيل جارٍ: لا يُطلب الملف مرتين معًا
-const getFile = url => coming[url] ??= fetchFile(url).finally(() => { delete coming[url]; });
+const getFile = url => coming[url] || (coming[url] = fetchFile(url).finally(() => { delete coming[url]; }));
 async function fetchFile(url) {
   let store = null;
   try { store = await caches.open('khatma-mushaf-1'); const hit = await store.match(url); if (hit) return await hit.json(); } catch {}
@@ -566,7 +574,7 @@ function showReader(t) {
 async function loadJuz(list, quiet) {
   try {
     const parts = [];
-    for (const n of list) parts.push(cacheJ[n] ??= await getFile(`quran/${n}.json`));
+    for (const n of list) parts.push(cacheJ[n] || (cacheJ[n] = await getFile(`quran/${n}.json`)));
     return parts.flat();
   } catch { if (!quiet) loadFail(); return null; }
 }
@@ -576,7 +584,7 @@ let view = load('view', '1405');
 const keyOf = a => a.split(':')[0] * 1000 + +a.split(':')[1];
 const printed = {};
 async function loadPrint(ed, j) {
-  try { return printed[ed + j] ??= await getFile(`mushaf/${ed}/${j}.json`); } catch { return null; }
+  try { return printed[ed + j] || (printed[ed + j] = await getFile(`mushaf/${ed}/${j}.json`)); } catch { return null; }
 }
 let again = null, opening = 0; // رقم آخر فتح، فلا يظهر جزء سابق تأخر تحميله
 function loadFail() {
@@ -720,7 +728,7 @@ const zoom = d => { fs = Math.min(48, Math.max(20, fs + d)); keep('fs', fs); $('
 let Q = load('quran', null), PG = null, qt = 0;
 const HOME = { k: 1001, m: 0, t: 0, n: 0 };
 /** أول آية في كل صفحة لكل عرض؛ وكل صفحة تنتهي بنهاية آية. */
-async function loadIndex() { try { PG ??= await getFile('quran/pages.json'); drawCard(); return true; } catch { return false; } }
+async function loadIndex() { try { PG = PG || await getFile('quran/pages.json'); drawCard(); return true; } catch { return false; } }
 const pageOf = k => { let i = 603; while (i && PG[view][i] > k) i--; return i; };
 const qPlace = () => pageOf((Q || HOME).k);
 const juzOf = k => { let h = 59; while (h && HSTART[h] > k) h--; return (h >> 1) + 1; };
@@ -1040,6 +1048,7 @@ async function freshen() {
     $('whoN').textContent = me ? me.name : 'دخول';
     waitCard('<p>جارٍ التحميل…</p>');
   }
+  window.booted = true;
   if (asksQuran) openQuran(); else loadIndex();
   await refresh();
   if (asksZikr && state) zikrBox();

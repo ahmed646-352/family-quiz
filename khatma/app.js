@@ -734,11 +734,10 @@ const qSpot = () => Q && (Q.k > 1001 || Q.m) ? `وقفت عند ${qWhere(Q)}` : 
 const qButtons = () => `<div class="row"><button type="button" data-do="toc">الفهرس</button><button type="button" data-do="shareQ">انشر الرابط</button>`;
 const qStart = () => Q && (Q.k > 1001 || Q.m) ? 'أكمل القراءة' : 'ابدأ القراءة';
 const qDone = () => Q && Q.n ? `<p>ختمت القرآن ${times(Q.n)}</p>` : '';
-let noNet = false;
 /** الختمة الجارية تأخذ القوس. وبلا ختمة يأخذه المصحف. */
 function drawCard() {
   const el = $('quran');
-  el.hidden = state ? !!state.active : !noNet; // قبل وصول الرد لا نعرف هل توجد ختمة، فلا نعرض المصحف مكانها
+  el.hidden = !state || !!state.active; // قبل وصول الرد لا نعرف هل توجد ختمة، فلا نعرض المصحف مكانها أبدًا
   el.innerHTML = el.hidden ? '' : `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><h2>القرآن الكريم</h2><button class="main" data-do="quran">${qStart()}</button><p>${qSpot()}</p>${qDone()}
     ${qButtons()}<button data-remind="quran">ذكّرني يوميًا</button></div></div>`;
 }
@@ -961,6 +960,7 @@ document.addEventListener('click', async e => {
   else if (d.late) lateDo(d.late.split('/'));
   else if (d.do === 'seen') act({ do: 'seen' });
   else if (d.do === 'help') helpBox();
+  else if (d.do === 'retry') { waitCard('<p>جارٍ التحميل…</p>'); tries = 2; refresh(); }
   else if (d.do === 'waits') toast('هذه الختمة في الانتظار، وتبدأ بعد اكتمال ختمة جارية');
   else if (d.do === 'qMenu') qMenu();
   else if (d.do === 'quran') { shutBox(); openQuran(); }
@@ -1006,7 +1006,29 @@ document.addEventListener('click', async e => {
 
 /* ---------- البداية ---------- */
 const typing = () => $('dlg').open || !$('reader').hidden;
-async function refresh() { checkAsked(); const r = await call({ do: me && me.admin ? 'me' : 'state' }); if (r.error && !state) { noNet = true; drawCard(); $('sum').className = ''; $('sum').innerHTML = `<h1>تعذّر التحميل</h1><p>${esc(r.error)}</p>`; } }
+const waitCard = html => { $('sum').className = 'arch'; $('sum').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><div style="min-height:170px">${html}</div></div>`; };
+let tries = 0, retryT = 0;
+async function refresh() {
+  checkAsked(); clearTimeout(retryT);
+  const r = await call({ do: me && me.admin ? 'me' : 'state' });
+  if (!r.error) tries = 0;
+  if (!r.error || state) return;
+  // لم تصل أي حالة بعد: نعيد المحاولة وحدنا مرتين، ثم نترك الزر للقارئ
+  if (tries++ < 2) { retryT = setTimeout(refresh, tries * 2000); return; }
+  waitCard(`<p><b>تعذّر تحميل الختمة</b></p><p>${esc(r.error)}</p><button class="main" data-do="retry">أعد المحاولة</button>`);
+}
+/** الجوال قد يحتفظ بنسخة قديمة من الموقع: نسأل عن الأحدث، ونعيد التحميل مرة واحدة إن وُجدت. */
+const MY_V = +((document.currentScript && document.currentScript.src.match(/v=(\d+)/)) || [])[1] || 0;
+let checkedAt = 0;
+async function freshen() {
+  if (!LIVE || !MY_V || Date.now() - checkedAt < 600000) return;
+  checkedAt = Date.now();
+  try {
+    const t = await (await fetch(location.href.split('#')[0], { cache: 'reload' })).text(), v = +(t.match(/app\.js\?v=(\d+)/) || [])[1] || 0;
+    if (v <= MY_V || typing() || sessionStorage.khatmaV === String(v)) return;
+    sessionStorage.khatmaV = v; location.reload();
+  } catch {}
+}
 (async () => {
   if (location.hash === '#read') history.replaceState(null, '', location.pathname + location.search);
   if (!LIVE) { $('demo').hidden = false; seedDemo(); }
@@ -1016,16 +1038,16 @@ async function refresh() { checkAsked(); const r = await call({ do: me && me.adm
   if (last && last.actives && (!pick || last.actives.some(c => c.id === pick))) { const want = pick; state = last; choose(null); draw(); pick = want; }
   else {
     $('whoN').textContent = me ? me.name : 'دخول';
-    $('sum').className = 'arch';
-    $('sum').innerHTML = `${ARCH}<div class="in"><div class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><p style="min-height:170px">جارٍ التحميل…</p></div>`;
+    waitCard('<p>جارٍ التحميل…</p>');
   }
   if (asksQuran) openQuran(); else loadIndex();
   await refresh();
   if (asksZikr && state) zikrBox();
   if (me) { await call({ do: 'me' }); flush(); sendTaps(); sendQ(); }
+  freshen();
   setTimeout(warmUp, 800);
   setInterval(() => { if (!document.hidden && !typing()) refresh(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); flush(); sendQ(); if (Object.keys(taps).length) sendTaps(); } else if (!typing()) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); flush(); sendQ(); if (Object.keys(taps).length) sendTaps(); } else if (!typing()) { refresh(); freshen(); } });
   addEventListener('online', () => { flush(); sendTaps(); sendQ(); });
   $('dlg').addEventListener('close', () => { if ($('dlg').open) return; bead = null; if (state && $('reader').hidden) { choose(); draw(); } if (Object.keys(taps).length) sendTaps(); });
 })();

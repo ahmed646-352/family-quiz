@@ -186,15 +186,15 @@ dialog:not([open]){display:none}
     var el = document.getElementById('sum'), m = /OS (\d+[_.]\d+)/.exec(navigator.userAgent);
     el.className = '';
     el.innerHTML = '<h1>الموقع لم يفتح على هذا الجهاز</h1><p>حدّث الصفحة. فإن لم يفتح، فصوّر هذه الشاشة وأرسلها إلى من أرسل لك الرابط.</p><p dir="ltr"></p>';
-    el.lastChild.textContent = why + (m ? ' | iOS ' + m[1].replace('_', '.') : '') + ' | v24';
+    el.lastChild.textContent = why + (m ? ' | iOS ' + m[1].replace('_', '.') : '') + ' | v25';
   }
   window.addEventListener('error', function (e) { fail(e.message || 'load: ' + String(e.target && e.target.src).split('/').pop()); }, true);
   setTimeout(function () { fail('timeout'); }, 20000);
 })();
 </script>
-<script src="config.js?v=24"></script>
-<script src="demo.js?v=24"></script>
-<script src="server.js?v=24"></script>
-<script src="app.js?v=24"></script>
+<script src="config.js?v=25"></script>
+<script src="demo.js?v=25"></script>
+<script src="server.js?v=25"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

@@ -81,13 +81,40 @@ async function findNames() {
 }
 /** بعد الخروج لا تبقى مواضع القرّاء ظاهرة على الجهاز. */
 function hidePlaces() { if (state) for (const c of state.actives) for (const x of c.j) if (x.s === 1) Object.assign(x, { p: 0, a: '', t: 0 }); }
+/** بعض أجهزة آيفون تفشل في الطلب الأول أو في تحويل Google، فنعيده من عنوان ثانٍ. ولا نعيد إلا ما لا يضرّ تكراره. */
+const REPEAT = ['state', 'me', 'asked', 'users', 'asks', 'enter', 'take', 'save', 'read', 'hide'];
+const post = async (url, body) => (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json();
+async function reach(body) {
+  try { return await post(API_URL, body); } catch {}
+  if (REPEAT.includes(body.do)) {
+    await new Promise(ok => setTimeout(ok, 700));
+    const url = API_URL.replace('.com/macros/', '.com/a/~/macros/');
+    try {
+      if (!body.create) return await post(url, body);
+      // ربما سُجّل الحساب ولم يصل الرد: نجرّب الدخول قبل أن نسجّله مرة ثانية
+      const r = await post(url, { ...body, create: false });
+      return !r.fresh && !r.error ? r : await post(url, body);
+    } catch {}
+  }
+  return { error: await whyNot(), offline: true };
+}
+let why = null;
+/** أين انقطع الاتصال؟ الرقم في آخر الرسالة: ١ عنوان Google الأول محجوب، ٢ عنوانه الثاني، ٣ كلاهما يفتح والرد لا يصل. */
+async function whyNot() {
+  if (why && Date.now() - why.t < 30000) return why.m;
+  const open = url => Promise.race([fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false), new Promise(ok => setTimeout(ok, 5000, false))]);
+  const [net, g1, g2] = await Promise.all([open('config.js?ping=' + Date.now()), open('https://script.google.com/robots.txt'), open('https://script.googleusercontent.com/robots.txt')]);
+  const m = !net ? 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'
+    : `الإنترنت يعمل، لكن الاتصال بخادم الحفظ (Google) لم ينجح. بدّل بين الواي فاي وبيانات الجوال، أو أوقف VPN ومانع الإعلانات، ثم حاول مرة أخرى. (رمز ${ar(!g1 ? 1 : !g2 ? 2 : 3)})`;
+  why = { t: Date.now(), m };
+  return m;
+}
 async function call(req) {
   const body = { ...req };
   if (me && !['state', 'enter', 'forgot', 'asked'].includes(req.do)) { body.uid = me.uid; body.token = me.token; }
   let r;
   if (LIVE) {
-    try { r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); }
-    catch { r = { error: 'لا يوجد اتصال، حاول مرة أخرى', offline: true }; }
+    r = await reach(body);
   } else r = demoCall(body);
   if (r.places) at = r.places;
   if (r.state) { const old = state && state.active; if (r.closed) pick = r.started || ''; state = r.state; if (LIVE) keep('last', state); addPlaces(); choose(r.closed ? null : old); draw(); }
